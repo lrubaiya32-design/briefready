@@ -47,11 +47,12 @@ async function requestAnalysis(text: string): Promise<Analysis> {
     /* handled below */
   }
   if (!res.ok) {
-    const msg =
+    const err =
       data && typeof data === "object" && "error" in data
-        ? (data as { error?: { message?: string } }).error?.message
+        ? (data as { error?: { message?: string; detail?: string } }).error
         : undefined;
-    throw new Error(msg || "Something went wrong. Please try again.");
+    const msg = err?.message || "Something went wrong. Please try again.";
+    throw new Error(err?.detail ? `${msg} (Details: ${err.detail})` : msg);
   }
   const parsed = AnalysisSchema.safeParse(data);
   if (!parsed.success) throw new Error("The server sent an answer we could not read. Please try again.");
