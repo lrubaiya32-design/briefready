@@ -249,10 +249,20 @@ export function EditableRow({
               />
             )}
             <div className="flex gap-2">
-              <button type="button" className={btn.secondary} onClick={() => finish(true)}>
+              <button
+                type="button"
+                className={btn.secondary}
+                onClick={() => finish(true)}
+                aria-label={`Save ${itemLabel}`}
+              >
                 Save
               </button>
-              <button type="button" className={btn.secondary} onClick={() => finish(false)}>
+              <button
+                type="button"
+                className={btn.secondary}
+                onClick={() => finish(false)}
+                aria-label={`Cancel editing ${itemLabel}`}
+              >
                 Cancel
               </button>
             </div>

@@ -47,13 +47,13 @@ test("example request: review, edit an item, copy questions (mock mode)", async 
   await page.getByRole("button", { name: "Edit unclear item 1" }).click();
   const editBox = page.getByLabel("Edit unclear item 1");
   await editBox.fill("Client says modern: needs examples of sites they like");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save unclear item 1" }).click();
   await expect(unclear).toContainText("Client says modern: needs examples of sites they like");
 
   // Edit the first question, then copy all questions.
   await page.getByRole("button", { name: "Edit question 1" }).click();
   await page.getByLabel("Edit question 1").fill("What date should the website go live?");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save question 1" }).click();
 
   await page.getByRole("button", { name: "Copy questions" }).click();
   await expect(page.getByText("Copied!")).toBeVisible();
