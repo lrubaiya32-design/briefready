@@ -163,7 +163,7 @@ export function Card({
     >
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
-          <H id={headingId} className="text-lg font-semibold text-slate-900">
+          <H id={headingId} tabIndex={-1} className="text-lg font-semibold text-slate-900 focus:outline-none">
             {title}
           </H>
           {description ? <p className="mt-0.5 text-sm text-slate-700">{description}</p> : null}
@@ -288,7 +288,12 @@ export function EditableRow({
           <button
             type="button"
             className={btn.danger}
-            onClick={onRemove}
+            onClick={(e) => {
+              // The row is about to disappear: keep keyboard focus in the section.
+              const heading = e.currentTarget.closest("section")?.querySelector<HTMLElement>("h2, h3");
+              onRemove();
+              requestAnimationFrame(() => heading?.focus());
+            }}
             aria-label={`Remove ${itemLabel}`}
           >
             Remove

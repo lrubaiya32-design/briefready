@@ -37,7 +37,8 @@ Choices made while building BriefReady without being able to ask. Each one says 
 ## API and security
 
 20. **Rate limit: 10 analyses per minute per IP**, in memory (sliding window). On Vercel each warm serverless instance keeps its own counter, so this is a soft limit. That is fine for this project, and a shared store (e.g. Upstash) would be the upgrade.
-21. **Error codes:** 400 bad input, 413 too long, 429 rate limited (with `Retry-After`), 502 AI output invalid after one retry, 503 AI call failed. Messages are friendly and never include internals or key details.
+    The client IP is the first `x-forwarded-for` entry, which Vercel sets itself. On a host that passes client headers through unchanged, it could be spoofed. Behind Vercel that is not a concern.
+21. **Error codes:** 400 bad input, 413 too long, 429 rate limited (with `Retry-After`), 502 AI output invalid after one retry, 503 AI call failed. Messages are friendly and never include internals or key details. The server log keeps the upstream error message (for debugging), with the API key redacted if it ever appears in it.
 22. **Retry once applies to invalid output** (bad JSON or schema mismatch). Network/API errors are not retried, to keep latency and cost low.
 23. **Gemini settings:** `responseMimeType: application/json` with a `responseSchema`, `temperature: 0`.
 24. **The final analysis is validated with Zod too**, on the server before sending and in the browser after receiving.
@@ -59,4 +60,5 @@ Choices made while building BriefReady without being able to ask. Each one says 
 ## Testing
 
 33. **Unit tests** cover normalising, the quote check (including hallucinated quotes for every sample request), vague words, the gap check, question priority and merging, the brief/checklist builders, topic rules, Zod schemas, the retry logic, the rate limiter, readiness, export and the reply loop. There are 10 sample requests in `tests/fixtures/requests.ts`.
-34. **The e2e test** builds the app and runs `next start` in forced mock mode on port 3123. It checks the example request end to end (review groups, highlights, edit, copy questions via the real clipboard, localStorage restore, no console errors) and the 5,000-character limit on client and server.
+34. **AI mode is tested with a mocked Gemini SDK** (`tests/unit/gemini.test.ts`): JSON output config, model from env, hallucinated and vague-only quotes rejected, one retry, 502/503 errors without leaks. No test calls the real API, so tests stay free, fast and keyless.
+35. **The e2e test** builds the app and runs `next start` in forced mock mode on port 3123. It checks the example request end to end (review groups, highlights, edit, copy questions via the real clipboard, localStorage restore, no console errors) and the 5,000-character limit on client and server.
