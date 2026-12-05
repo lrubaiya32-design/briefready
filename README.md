@@ -94,6 +94,7 @@ Without the key the deployed site works in demo mode.
 - The API key is server-only. The page receives only a "demo mode" yes/no.
 - Nothing is stored on the server. Saved work lives in the browser's localStorage.
 - Privacy note shown before pasting: *"Your text is sent to the Google Gemini API to be read. Nothing is stored on our servers."* In demo mode the text is not sent to Gemini at all.
+- **When Gemini fails or is slow:** each call has a 30s timeout. On 429/503 the app retries once after a short pause. If the model is still rate limited, overloaded, unavailable or too slow, it falls back to `gemini-3.6-flash`, then `gemini-3.5-flash-lite`. Users see a clear message ("Too many requests right now. Please wait a minute and try again.", "The AI key is not valid. Check GEMINI_API_KEY.", or "The AI service could not be reached…") plus Gemini's own error text. The key is never shown. The real error is logged on the server (Vercel → Project → Logs).
 
 ## Project layout
 
@@ -107,6 +108,7 @@ src/lib/vagueWords.ts          editable vague-word list
 src/lib/topics.ts              the key-decision checklist and question priority
 src/lib/classify.ts            code rules: which decision an item covers
 src/lib/gemini.ts              Gemini calls (server only)
+src/lib/aiCall.ts              timeout, retry, model fallback, AI error messages (server only)
 src/lib/mock.ts                deterministic demo-mode extractor
 tests/unit/                    Vitest tests
 tests/e2e/                     Playwright test

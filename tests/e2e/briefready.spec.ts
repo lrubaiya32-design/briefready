@@ -85,3 +85,20 @@ test("input over 5,000 characters is blocked on the client and the server", asyn
   });
   expect(res.status()).toBe(413);
 });
+
+test("works on a phone-sized screen without sideways scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.goto("/");
+  await page.getByLabel("Client request").fill("Build a modern website quickly");
+  await page.getByRole("button", { name: "Analyse" }).click();
+  await expect(page.getByRole("heading", { name: "Review", level: 2 })).toBeVisible();
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+
+  // Original request and the review stack vertically on narrow screens.
+  const original = await page.getByTestId("original-request").boundingBox();
+  const confirmed = await page.getByTestId("group-confirmed").boundingBox();
+  expect(original && confirmed && confirmed.y > original.y).toBe(true);
+  await page.screenshot({ path: "test-results/mobile.png", fullPage: true });
+});

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Fake Gemini SDK: each call pops the next scripted response text. */
-const script: Array<string | Error> = [];
+const script: Array<string | Error | "HANG"> = [];
 const calls: Array<{ model: string; config: Record<string, unknown> }> = [];
 
 vi.mock("@google/genai", () => {
@@ -10,6 +10,7 @@ vi.mock("@google/genai", () => {
       generateContent: async (req: { model: string; config: Record<string, unknown> }) => {
         calls.push(req);
         const next = script.shift();
+        if (next === "HANG") return new Promise(() => {}); // never answers
         if (next instanceof Error) throw next;
         return { text: next };
       },
@@ -20,7 +21,7 @@ vi.mock("@google/genai", () => {
 });
 
 const { POST } = await import("@/app/api/analyse/route");
-const { timing } = await import("@/lib/gemini");
+const { aiTiming, resetModelCooldowns } = await import("@/lib/aiCall");
 
 /** Shaped like the SDK's ApiError: numeric status, JSON body as message. */
 function apiError(status: number, message: string, extra = "") {
@@ -112,73 +113,99 @@ describe("AI mode (Gemini SDK mocked)", () => {
     spy.mockRestore();
   });
 
-  describe("upstream errors", () => {
+  describe("upstream errors: retry, fallback, messages", () => {
     let sleeps: number[];
     let errSpy: ReturnType<typeof vi.spyOn>;
+    const ok = () => [JSON.stringify({ items: [] }), JSON.stringify({ questions: [] })];
+    const models = () => calls.map((c) => c.model);
     beforeEach(() => {
       sleeps = [];
-      vi.spyOn(timing, "sleep").mockImplementation(async (ms) => {
+      resetModelCooldowns();
+      vi.spyOn(aiTiming, "sleep").mockImplementation(async (ms: number) => {
         sleeps.push(ms);
       });
       errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     });
     afterEach(() => vi.restoreAllMocks());
 
-    it("retries a 429 once and succeeds", async () => {
+    it("retries a 429 once on the same model and succeeds", async () => {
+      script.push(apiError(429, "Resource exhausted"), ...ok());
+      const res = await post("Build a modern website quickly");
+      expect(res.status).toBe(200);
+      expect(models()).toEqual(["gemini-test-model", "gemini-test-model", "gemini-test-model"]);
+      expect(sleeps).toEqual([aiTiming.retryBackoffMs]);
+    });
+
+    it("falls back to gemini-3.6-flash after a 429 retry also fails", async () => {
+      script.push(apiError(429, "Quota"), apiError(429, "Quota"), ...ok());
+      const res = await post("Build a modern website quickly");
+      expect(res.status).toBe(200);
+      expect((await res.json()).mode).toBe("ai");
+      // The question writer goes straight to the working model (primary is cooling down).
+      expect(models()).toEqual(["gemini-test-model", "gemini-test-model", "gemini-3.6-flash", "gemini-3.6-flash"]);
+    });
+
+    it("falls back on 404 without retrying the same model", async () => {
+      script.push(apiError(404, "models/gemini-test-model is not found"), ...ok());
+      const res = await post("Build a modern website quickly");
+      expect(res.status).toBe(200);
+      expect(models().slice(0, 2)).toEqual(["gemini-test-model", "gemini-3.6-flash"]);
+      expect(sleeps).toHaveLength(0);
+    });
+
+    it("falls back on a 403 that is about the model, then to gemini-3.5-flash-lite", async () => {
       script.push(
-        apiError(429, "Resource exhausted"),
-        JSON.stringify({ items: [] }),
-        JSON.stringify({ questions: [] }),
+        apiError(403, "Permission denied on this model"),
+        apiError(404, "not found"),
+        ...ok(),
       );
       const res = await post("Build a modern website quickly");
       expect(res.status).toBe(200);
-      expect(calls).toHaveLength(3);
-      expect(sleeps).toHaveLength(1);
+      expect(models().slice(0, 3)).toEqual(["gemini-test-model", "gemini-3.6-flash", "gemini-3.5-flash-lite"]);
     });
 
-    it("honours Gemini's retryDelay, capped at 10s", async () => {
-      script.push(apiError(429, "Quota", ' "retryDelay": "7s"'), JSON.stringify({ items: [] }), JSON.stringify({ questions: [] }));
-      await post("Build a modern website quickly");
-      expect(sleeps).toEqual([7000]);
-      sleeps.length = 0;
-      script.push(apiError(429, "Quota", ' "retryDelay": "45s"'), JSON.stringify({ items: [] }), JSON.stringify({ questions: [] }));
-      await post("Build a modern website quickly");
-      expect(sleeps).toEqual([10000]);
+    it("falls back when a model does not answer within the timeout", async () => {
+      vi.spyOn(aiTiming, "callTimeoutMs", "get").mockReturnValue(20);
+      script.push("HANG", ...ok());
+      const res = await post("Build a modern website quickly");
+      expect(res.status).toBe(200);
+      expect(models().slice(0, 2)).toEqual(["gemini-test-model", "gemini-3.6-flash"]);
+      expect(calls[0].config.abortSignal).toBeInstanceOf(AbortSignal);
+      expect((calls[0].config.abortSignal as AbortSignal).aborted).toBe(true);
     });
 
-    it("returns a clear 429 'wait a minute' after the retry also fails", async () => {
-      script.push(apiError(429, "Quota exceeded for test-key"), apiError(429, "Quota exceeded for test-key"));
+    it("says 'too many requests, wait a minute' when every model is rate limited", async () => {
+      for (let i = 0; i < 6; i++) script.push(apiError(429, "Quota exceeded for test-key"));
       const res = await post("Build a modern website quickly");
       expect(res.status).toBe(429);
       expect(res.headers.get("Retry-After")).toBe("60");
       const body = await res.json();
       expect(body.error.code).toBe("ai_rate_limited");
-      expect(body.error.message).toMatch(/too many requests.*wait a minute/i);
+      expect(body.error.message).toBe("Too many requests right now. Please wait a minute and try again.");
       expect(body.error.detail).toBe("Quota exceeded for [redacted]");
-      expect(calls).toHaveLength(2);
+      expect(calls).toHaveLength(6); // 3 models x (try + one retry)
       expect(JSON.stringify(errSpy.mock.calls)).not.toContain("test-key");
+      expect(JSON.stringify(errSpy.mock.calls)).toContain("status=429");
     });
 
-    it("retries a 503 overload once, then explains it", async () => {
-      const msg = "This model is currently experiencing high demand.";
-      script.push(apiError(503, msg), apiError(503, msg));
-      const res = await post("Build a modern website quickly");
-      expect(res.status).toBe(503);
-      const body = await res.json();
-      expect(body.error.code).toBe("ai_busy");
-      expect(body.error.detail).toBe(msg);
-      expect(calls).toHaveLength(2);
-    });
-
-    it("does not retry a 404 and names the model", async () => {
-      script.push(apiError(404, "This model models/gemini-test-model is no longer available"));
+    it("says the key is not valid on a bad key, without trying other models", async () => {
+      script.push(apiError(400, "API key not valid. Please pass a valid API key.", " API_KEY_INVALID"));
       const res = await post("Build a modern website quickly");
       expect(res.status).toBe(502);
       const body = await res.json();
-      expect(body.error.code).toBe("ai_model");
-      expect(body.error.message).toContain("gemini-test-model");
+      expect(body.error.code).toBe("ai_bad_key");
+      expect(body.error.message).toBe("The AI key is not valid. Check GEMINI_API_KEY.");
       expect(calls).toHaveLength(1);
-      expect(sleeps).toHaveLength(0);
+    });
+
+    it("uses the friendly message for anything else (e.g. 503 everywhere)", async () => {
+      for (let i = 0; i < 6; i++) script.push(apiError(503, "This model is currently experiencing high demand."));
+      const res = await post("Build a modern website quickly");
+      expect(res.status).toBe(503);
+      const body = await res.json();
+      expect(body.error.code).toBe("ai_failed");
+      expect(body.error.message).toBe("The AI service could not be reached. Please try again in a moment.");
+      expect(body.error.detail).toBe("This model is currently experiencing high demand.");
     });
   });
 });

@@ -4,49 +4,11 @@
  */
 import { GoogleGenAI, Type, type Schema } from "@google/genai";
 import { callWithValidation } from "./aiJson";
+import { runWithFallback } from "./aiCall";
 import { DEFAULT_MODEL } from "./config";
 import type { Extractor, QuestionWriter } from "./pipeline";
 import { EXTRACT_KINDS, ExtractionSchema, QuestionDraftsSchema } from "./schemas";
 import { TOPICS } from "./topics";
-
-/** Upstream statuses worth one automatic retry: rate limit and "model overloaded". */
-const RETRYABLE = new Set([429, 503]);
-const DEFAULT_RETRY_MS = 2_000;
-const MAX_RETRY_MS = 10_000;
-
-/** Swappable so tests do not have to wait for real. */
-export const timing = {
-  sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
-};
-
-/** HTTP status of a Gemini SDK error (ApiError has a numeric `status`), if any. */
-export function upstreamStatus(err: unknown): number | undefined {
-  if (err && typeof err === "object" && "status" in err) {
-    const s = (err as { status: unknown }).status;
-    if (typeof s === "number") return s;
-  }
-  return undefined;
-}
-
-/** Gemini's human-readable error text. The SDK message is often a JSON body. */
-export function upstreamMessage(err: unknown): string {
-  const raw = err instanceof Error ? err.message : String(err);
-  try {
-    const parsed = JSON.parse(raw) as { error?: { message?: unknown } };
-    if (typeof parsed?.error?.message === "string") return parsed.error.message;
-  } catch {
-    /* not JSON: use as-is */
-  }
-  return raw;
-}
-
-/** Wait time suggested by Gemini's RetryInfo ("retryDelay": "23s"), capped. */
-function retryDelayMs(err: unknown): number {
-  const raw = err instanceof Error ? err.message : "";
-  const m = /"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/.exec(raw);
-  const ms = m ? Math.ceil(Number(m[1]) * 1000) : DEFAULT_RETRY_MS;
-  return Math.min(Math.max(ms, DEFAULT_RETRY_MS), MAX_RETRY_MS);
-}
 
 const EXTRACT_INSTRUCTIONS = `You read a freelance project request and list ONLY what the client explicitly stated.
 Rules:
@@ -112,30 +74,27 @@ export function createGemini(apiKey: string, model = DEFAULT_MODEL): {
 } {
   const ai = new GoogleGenAI({ apiKey });
 
-  async function generate(system: string, prompt: string, schema: Schema): Promise<string | undefined> {
-    try {
-      return await generateOnce(system, prompt, schema);
-    } catch (err) {
-      const status = upstreamStatus(err);
-      if (status === undefined || !RETRYABLE.has(status)) throw err;
-      // One automatic retry for rate limits / overload; a second failure propagates.
-      await timing.sleep(retryDelayMs(err));
-      return generateOnce(system, prompt, schema);
-    }
-  }
+  const redact = (text: string) => text.split(apiKey).join("[redacted]");
 
-  async function generateOnce(system: string, prompt: string, schema: Schema): Promise<string | undefined> {
-    const res = await ai.models.generateContent({
-      model,
-      contents: prompt,
-      config: {
-        systemInstruction: system,
-        responseMimeType: "application/json",
-        responseSchema: schema,
-        temperature: 0,
+  /** Timeout, one retry on 429/503, and model fallback live in runWithFallback. */
+  function generate(system: string, prompt: string, schema: Schema): Promise<string | undefined> {
+    return runWithFallback(
+      async (m, abortSignal) => {
+        const res = await ai.models.generateContent({
+          model: m,
+          contents: prompt,
+          config: {
+            systemInstruction: system,
+            responseMimeType: "application/json",
+            responseSchema: schema,
+            temperature: 0,
+            abortSignal,
+          },
+        });
+        return res.text;
       },
-    });
-    return res.text;
+      { primaryModel: model, redact },
+    );
   }
 
   const extractor: Extractor = {
