@@ -68,7 +68,8 @@ export async function POST(req: Request) {
       );
     }
     // Do not leak internals (or anything key-related) to the client.
-    console.error("analyse failed:", err instanceof Error ? err.message : "unknown error");
+    const detail = err instanceof Error ? err.message : "unknown error";
+    console.error("analyse failed:", key ? detail.split(key).join("[redacted]") : detail);
     return error(503, "ai_failed", "The AI service could not be reached. Please try again in a moment.");
   }
 }

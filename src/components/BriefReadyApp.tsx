@@ -328,7 +328,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
           </div>
 
           <div className="grid gap-5 lg:grid-cols-2">
-            <Card title="Original request" description="Quoted phrases are highlighted.">
+            <Card title="Original request" headingLevel={3} description="Quoted phrases are highlighted.">
               <HighlightedRequest
                 request={ws.analysis.request}
                 items={[...ws.analysis.confirmed, ...ws.analysis.unclear]}
