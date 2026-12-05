@@ -38,8 +38,8 @@ Choices made while building BriefReady without being able to ask. Each one says 
 
 20. **Rate limit: 10 analyses per minute per IP**, in memory (sliding window). On Vercel each warm serverless instance keeps its own counter, so this is a soft limit. That is fine for this project, and a shared store (e.g. Upstash) would be the upgrade.
     The client IP is the first `x-forwarded-for` entry, which Vercel sets itself. On a host that passes client headers through unchanged, it could be spoofed. Behind Vercel that is not a concern.
-21. **Error codes:** 400 bad input, 413 too long, 429 rate limited (with `Retry-After`), 502 AI output invalid after one retry, 503 AI call failed. Messages are friendly and never include internals or key details. The server log keeps the upstream error message (for debugging), with the API key redacted if it ever appears in it.
-22. **Retry once applies to invalid output** (bad JSON or schema mismatch). Network/API errors are not retried, to keep latency and cost low.
+21. **Error codes:** 400 bad input, 413 too long, 429 rate limited (ours or Gemini's, with `Retry-After`), 502 AI output invalid after one retry or AI key not valid, 503 AI call failed. Every AI error response also carries `detail`: Gemini's own error text with the API key redacted, shown in the UI after the friendly message. The server log (`console.error`, visible in Vercel Logs) records kind, HTTP status, model and message for every failed attempt, also redacted.
+22. **Retry once applies to invalid output** (bad JSON or schema mismatch). API errors have their own handling (see 36-41).
 23. **Gemini settings:** `responseMimeType: application/json` with a `responseSchema`, `temperature: 0`.
 24. **The final analysis is validated with Zod too**, on the server before sending and in the browser after receiving.
 
@@ -60,5 +60,23 @@ Choices made while building BriefReady without being able to ask. Each one says 
 ## Testing
 
 33. **Unit tests** cover normalising, the quote check (including hallucinated quotes for every sample request), vague words, the gap check, question priority and merging, the brief/checklist builders, topic rules, Zod schemas, the retry logic, the rate limiter, readiness, export and the reply loop. There are 10 sample requests in `tests/fixtures/requests.ts`.
-34. **AI mode is tested with a mocked Gemini SDK** (`tests/unit/gemini.test.ts`): JSON output config, model from env, hallucinated and vague-only quotes rejected, one retry, 502/503 errors without leaks. No test calls the real API, so tests stay free, fast and keyless.
-35. **The e2e test** builds the app and runs `next start` in forced mock mode on port 3123. It checks the example request end to end (review groups, highlights, edit, copy questions via the real clipboard, localStorage restore, no console errors) and the 5,000-character limit on client and server.
+34. **AI mode is tested with a mocked Gemini SDK** (`tests/unit/gemini.test.ts`): JSON output config, model from env, hallucinated and vague-only quotes rejected, one retry, 502/503 errors without leaks, and the retry / model fallback / timeout / error-message paths (`tests/unit/aiCall.test.ts` tests the logic directly). No test calls the real API, so tests stay free, fast and keyless.
+35. **The e2e test** builds the app and runs `next start` in forced mock mode on port 3123. It checks the example request end to end (review groups, highlights, edit, copy questions via the real clipboard, localStorage restore, no console errors) the 5,000-character limit on client and server, and a 375px phone screen (no sideways scrolling, request and review stacked).
+
+## Gemini errors (fix of 6 Dec 2026, made without the owner)
+
+The bug "The AI service could not be reached" had three causes, found with a standalone probe (`scripts/test-gemini.mjs`, git-ignored) and the dev server log. The `AQ.` key is valid and works with every model.
+- Gemini returned **503 "This model is currently experiencing high demand"**. The old code sent every API error to the same generic message and never retried.
+- **`gemini-3.8-flash` is very slow under load**: 50s for a one-word answer, and 48-95s for a whole analysis, while `gemini-3.6-flash` took 4s and `gemini-3.5-flash-lite` took 1s.
+- The old default model `gemini-2.5-flash` returns **404 "no longer available to new users"**, so any environment without `GEMINI_MODEL` failed.
+
+36. **Default model `gemini-3.8-flash`** everywhere (code, `.env.example`, README), as the owner asked.
+37. **Fallback chain** `GEMINI_MODEL` → `gemini-3.6-flash` → `gemini-3.5-flash-lite` (`src/lib/aiCall.ts`). The chain moves to the next model on 429, 503, 404, a 403 about the model, and timeouts. The owner listed 404/403/429. 503 and timeouts were added because they are the errors actually seen. `gemini-3.1-flash-lite` was left out, because three models already cover a long time budget.
+38. **One retry with a 1.5s backoff on 429/503**, on the same model, before falling back. It does not wait for Gemini's full `retryDelay`, because the next model is a faster way out.
+39. **30s timeout per attempt** (an `AbortSignal` passed to the SDK, plus a race so a hung call cannot block). 30s is about 3x a normal fast-model answer. It is shorter than the slowest `gemini-3.8-flash` answers, so on a slow day the app falls back instead of waiting a minute or more.
+40. **Cooldown:** a model that failed with a fallback-worthy error is skipped for 60s (per server instance), so the second Gemini call of the same analysis, and the next requests, do not wait for it again. After 60s it is tried first again.
+41. **User messages** (exact texts from the owner): rate limit → "Too many requests right now. Please wait a minute and try again."; bad key (401, or 400/403 mentioning the API key) → "The AI key is not valid. Check GEMINI_API_KEY." and no fallback (the same key would fail everywhere); anything else → the existing "could not be reached" message. If any model was rate limited, the user sees the rate-limit message.
+42. **`maxDuration = 300`** on the API route instead of the suggested 60. A full analysis was measured at 82-95s before the fallback existed, and the worst case with timeouts and fallbacks is longer than 60s. A deploy with 300 was confirmed to succeed on this Vercel project (Fluid compute).
+43. **Loading text** changed from "a few seconds" to "usually 10-30 seconds, sometimes up to a minute", to match measured times.
+44. **`@google/genai` 3.7.0** is already the latest version, so it was not upgraded.
+45. **Flaky test start, seen twice:** right after editing source files, the first `vitest run` failed in every file with "Cannot read properties of undefined (reading 'config')". It passed on every rerun and could not be reproduced (cold cache, warm cache, edited sources). No test was changed for it. If it shows up again, run the tests a second time.

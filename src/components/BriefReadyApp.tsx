@@ -265,7 +265,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
               aria-hidden="true"
               className="h-4 w-4 animate-spin rounded-full border-2 border-indigo-700 border-t-transparent"
             />
-            Reading the request… this can take a few seconds.
+            Reading the request… this usually takes 10–30 seconds, sometimes up to a minute.
           </p>
         ) : null}
       </div>
