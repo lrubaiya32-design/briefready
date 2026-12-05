@@ -1,0 +1,39 @@
+import { REQUIRED_TOPICS } from "./topics";
+
+export type ReadinessLevel = "not-ready" | "needs-answers" | "almost-ready" | "ready";
+
+export interface Readiness {
+  level: ReadinessLevel;
+  label: string;
+  covered: number;
+  total: number;
+  /** 0-100 */
+  percent: number;
+}
+
+/**
+ * "Ready to build" level, computed by code from how many key decisions are
+ * confirmed vs missing, and how many vague points are still open.
+ *  - ready:         nothing missing and nothing unclear
+ *  - almost-ready:  at most 2 key decisions missing
+ *  - needs-answers: at least 3 key decisions confirmed
+ *  - not-ready:     fewer than 3 confirmed
+ */
+export function computeReadiness(missingCount: number, unclearCount: number): Readiness {
+  const total = REQUIRED_TOPICS.length;
+  const missing = Math.min(Math.max(0, missingCount), total);
+  const covered = total - missing;
+  const percent = Math.round((covered / total) * 100);
+  let level: ReadinessLevel;
+  if (missing === 0 && unclearCount === 0) level = "ready";
+  else if (missing <= 2) level = "almost-ready";
+  else if (covered >= 3) level = "needs-answers";
+  else level = "not-ready";
+  const labels: Record<ReadinessLevel, string> = {
+    ready: "Ready to build",
+    "almost-ready": "Almost ready",
+    "needs-answers": "Needs client answers",
+    "not-ready": "Not ready to build",
+  };
+  return { level, label: labels[level], covered, total, percent };
+}
