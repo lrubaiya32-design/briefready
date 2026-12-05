@@ -48,7 +48,7 @@ Open http://localhost:3000. With no key it runs in demo mode.
    ```
    ```env
    GEMINI_API_KEY=your-key-here
-   GEMINI_MODEL=gemini-2.5-flash   # optional
+   GEMINI_MODEL=gemini-3.8-flash   # optional
    ```
 3. Restart `npm run dev`. The demo banner disappears.
 
@@ -73,7 +73,7 @@ npm run test:e2e     # Playwright e2e (builds, then runs in forced mock mode)
 2. In Vercel: **Add New… → Project**, import the repository. Vercel detects Next.js, and no extra configuration is needed.
 3. Before or after the first deploy, open **Project → Settings → Environment Variables** and add:
    - `GEMINI_API_KEY` = your key (environments: Production, plus Preview if you want)
-   - `GEMINI_MODEL` = `gemini-2.5-flash` (optional)
+   - `GEMINI_MODEL` = `gemini-3.8-flash` (optional)
 4. Click **Deploy** (or **Redeploy** if you added the key after the first deploy).
 
 Or with the Vercel CLI:
@@ -117,7 +117,7 @@ See [DECISIONS.md](DECISIONS.md) for every choice made during the build.
 ## Disclosure
 
 **AI services**
-- **Google Gemini API** (model `gemini-2.5-flash` by default) reads the request (step 1) and words the client questions (step 5) when `GEMINI_API_KEY` is set.
+- **Google Gemini API** (model `gemini-3.8-flash` by default) reads the request (step 1) and words the client questions (step 5) when `GEMINI_API_KEY` is set.
 
 **AI coding help**
 - This code was written with AI coding help: **Claude** (Anthropic), using Claude Code.

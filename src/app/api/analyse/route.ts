@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { AiOutputError } from "@/lib/aiJson";
 import { getGeminiKey, getGeminiModel } from "@/lib/config";
-import { createGemini } from "@/lib/gemini";
+import { createGemini, upstreamMessage, upstreamStatus } from "@/lib/gemini";
 import { mockExtractor, mockWriter } from "@/lib/mock";
 import { runPipeline } from "@/lib/pipeline";
 import { clientIp, createRateLimiter } from "@/lib/rateLimit";
@@ -9,11 +9,54 @@ import { AnalyseRequestSchema, AnalysisSchema, MAX_INPUT_CHARS } from "@/lib/sch
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// Two Gemini calls (plus a possible retry each) can take 20-40s each under load.
+// 300s is the Vercel Hobby maximum with Fluid compute.
+export const maxDuration = 300;
 
 const limiter = createRateLimiter(10, 60_000);
 
-function error(status: number, code: string, message: string, headers?: HeadersInit) {
-  return NextResponse.json({ error: { code, message } }, { status, headers });
+function error(status: number, code: string, message: string, headers?: HeadersInit, detail?: string) {
+  return NextResponse.json({ error: { code, message, ...(detail ? { detail } : {}) } }, { status, headers });
+}
+
+/** Map a failed Gemini call to a clear status, code and message for the user. */
+function aiFailure(upstream: number | undefined, model: string) {
+  switch (upstream) {
+    case 429:
+      return {
+        status: 429,
+        code: "ai_rate_limited",
+        message: "Too many requests to the AI service. Please wait a minute and try again.",
+        headers: { "Retry-After": "60" },
+      };
+    case 503:
+      return {
+        status: 503,
+        code: "ai_busy",
+        message: "The AI model is overloaded right now. Please wait a minute and try again.",
+        headers: { "Retry-After": "60" },
+      };
+    case 404:
+      return {
+        status: 502,
+        code: "ai_model",
+        message: `The AI model "${model}" is not available for this API key. Set GEMINI_MODEL to a supported model.`,
+      };
+    case 400:
+    case 401:
+    case 403:
+      return {
+        status: 502,
+        code: "ai_rejected",
+        message: "The AI service rejected the request. Check that GEMINI_API_KEY is valid and enabled.",
+      };
+    default:
+      return {
+        status: 503,
+        code: "ai_failed",
+        message: "The AI service could not be reached. Please try again in a moment.",
+      };
+  }
 }
 
 export async function POST(req: Request) {
@@ -52,8 +95,9 @@ export async function POST(req: Request) {
   }
 
   const key = getGeminiKey();
+  const model = getGeminiModel();
   const engines = key
-    ? { ...createGemini(key, getGeminiModel()), mode: "ai" as const }
+    ? { ...createGemini(key, model), mode: "ai" as const }
     : { extractor: mockExtractor, writer: mockWriter, mode: "mock" as const };
 
   try {
@@ -67,9 +111,12 @@ export async function POST(req: Request) {
         "The AI returned an answer we could not read, even after a retry. Please try again.",
       );
     }
-    // Do not leak internals (or anything key-related) to the client.
-    const detail = err instanceof Error ? err.message : "unknown error";
-    console.error("analyse failed:", key ? detail.split(key).join("[redacted]") : detail);
-    return error(503, "ai_failed", "The AI service could not be reached. Please try again in a moment.");
+    // Show Gemini's own error text, but never the key.
+    const redact = (s: string) => (key ? s.split(key).join("[redacted]") : s);
+    const upstream = upstreamStatus(err);
+    const detail = redact(upstreamMessage(err)).slice(0, 300);
+    console.error(`analyse failed (upstream ${upstream ?? "n/a"}):`, redact(err instanceof Error ? err.message : String(err)));
+    const f = aiFailure(upstream, model);
+    return error(f.status, f.code, f.message, f.headers, detail);
   }
 }
