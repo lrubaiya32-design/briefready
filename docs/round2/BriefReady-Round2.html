@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BriefReady · We Code Coders · Round 2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=block" rel="stylesheet">
+<style>
+  @page { size: 1456px 819px; margin: 0; }
+  :root {
+    --bg: #0d1117; --card: #161b22; --card2: #11161d; --line: #2a313b;
+    --text: #e6edf3; --muted: #9aa4b1; --dim: #7d8590;
+    --green: #3fb950; --amber: #d29922; --red: #f85149; --blue: #58a6ff;
+    --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    --sans: Inter, "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); }
+  body { font-family: var(--sans); color: var(--text); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .slide {
+    width: 1456px; height: 819px; position: relative; overflow: hidden; page-break-after: always;
+    background:
+      radial-gradient(900px 500px at 92% -5%, rgba(46,160,67,.13), transparent 60%),
+      radial-gradient(700px 500px at -5% 105%, rgba(56,139,253,.07), transparent 60%),
+      var(--bg);
+  }
+  .slide:last-child { page-break-after: auto; }
+  .bar { height: 52px; border-bottom: 1px solid var(--line); background: rgba(22,27,34,.7);
+    display: flex; align-items: center; padding: 0 33px; font-family: var(--mono); font-size: 15px; color: var(--muted); }
+  .dots { display: flex; gap: 9px; margin-right: 22px; }
+  .dots i { width: 13px; height: 13px; border-radius: 50%; display: block; }
+  .dots i:nth-child(1){background:#f85149}.dots i:nth-child(2){background:#d29922}.dots i:nth-child(3){background:#3fb950}
+  .bar .team { margin-left: auto; color: var(--green); letter-spacing: .08em; }
+  .body { position: absolute; top: 52px; left: 0; right: 0; bottom: 52px; padding: 40px 71px 0; }
+  .foot { position: absolute; left: 65px; right: 65px; bottom: 22px; display: flex; justify-content: space-between;
+    font-family: var(--mono); font-size: 14px; color: var(--dim); }
+  .kicker { font-family: var(--mono); font-weight: 700; font-size: 15px; letter-spacing: .3em; color: var(--green); text-transform: uppercase; }
+  h1 { font-size: 44px; font-weight: 800; letter-spacing: -.01em; margin: 6px 0 20px; line-height: 1.1; }
+  h3 { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+  h4 { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+  p, li { font-size: 16px; line-height: 1.5; color: #c9d1d9; }
+  b, strong { color: var(--text); }
+  ul { padding-left: 22px; } li { margin: 2px 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 22px; }
+  .acc { border-left: 4px solid var(--green); } .acc.amber { border-left-color: var(--amber); }
+  .acc.red { border-left-color: var(--red); } .acc.blue { border-left-color: var(--blue); }
+  .glow { border-color: rgba(63,185,80,.55); background: #0f1a14; }
+  .dashed { border-style: dashed; border-color: rgba(210,153,34,.6); }
+  .g { color: var(--green); } .a { color: var(--amber); } .r { color: var(--red); } .bl { color: var(--blue); } .m { color: var(--muted); }
+  .grid { display: grid; gap: 16px; }
+  .tag { display: inline-block; font-family: var(--mono); font-weight: 700; font-size: 12.5px; letter-spacing: .14em;
+    padding: 3px 10px; border-radius: 999px; text-transform: uppercase; }
+  .tag.g { background: rgba(63,185,80,.15); } .tag.a { background: rgba(210,153,34,.15); }
+  .tag.r { background: rgba(248,81,73,.15); } .tag.bl { background: rgba(88,166,255,.15); }
+  .small { font-size: 14px; color: var(--muted); }
+  .mono { font-family: var(--mono); }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 13.5px; letter-spacing: .12em; color: var(--muted); font-weight: 700; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  td { font-size: 16px; padding: 9px 14px; border-bottom: 1px solid #222932; color: #c9d1d9; vertical-align: top; line-height: 1.45; }
+  td:first-child { font-weight: 700; color: var(--text); }
+  .shot { border-radius: 12px; border: 1px solid var(--line); overflow: hidden; background: #f1f5f9; position: relative; }
+  .shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
+  .shot .cap { position: absolute; left: 10px; bottom: 10px; font-family: var(--mono); font-size: 12px; color: #e6edf3;
+    background: rgba(13,17,23,.85); padding: 3px 9px; border-radius: 6px; }
+  .link { font-family: var(--mono); font-size: 15.5px; color: var(--blue); word-break: break-all; }
+  .check li { list-style: none; position: relative; padding-left: 4px; }
+  .check li::before { content: "✓"; position: absolute; left: -20px; color: var(--green); font-weight: 700; }
+  .step { display: flex; gap: 16px; align-items: flex-start; padding: 12px 18px; }
+  .num { flex: none; width: 36px; height: 36px; border-radius: 8px; background: var(--green); color: #0d1117;
+    font-family: var(--mono); font-weight: 700; display: grid; place-items: center; font-size: 17px; }
+  .flow { display: flex; align-items: stretch; gap: 10px; }
+  .flow .card { flex: 1; padding: 14px 16px; } .flow .arrow { align-self: center; color: var(--green); font-size: 20px; }
+</style>
+</head>
+<body>
+
+<!-- 1 · TITLE -->
+<section class="slide">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div>we-code-coders / round-2 / title.md<span class="team">TEAM STARVER</span></div>
+  <div class="body" style="display:grid;grid-template-columns:720px 1fr;gap:40px;padding-top:44px">
+    <div>
+      <div class="kicker">We Code Coders · Round 2 · The build</div>
+      <div style="font-family:var(--mono);font-weight:700;font-size:80px;letter-spacing:-.02em;line-height:1.1;margin:8px 0 12px">Brief<span class="g">Ready</span></div>
+      <p style="font-size:24px;font-weight:600;color:var(--text)">Paste a vague project request. Get a clear, editable brief.</p>
+      <p style="font-size:18px;margin:8px 0 22px"><span class="g">Confirmed</span> · <span class="a">Unclear</span> · <span class="r">Missing</span> · <span class="bl">Questions for the client</span></p>
+      <div class="card glow" style="margin-bottom:14px">
+        <div class="kicker" style="font-size:13px;margin-bottom:8px">Now live</div>
+        <p style="margin-bottom:4px"><span class="m">App&nbsp;&nbsp;</span> <span class="link">https://briefready-jade-delta.vercel.app</span></p>
+        <p><span class="m">Code&nbsp;</span> <span class="link">https://github.com/lrubaiya32-design/briefready</span></p>
+      </div>
+      <div class="grid" style="grid-template-columns:1fr 1fr">
+        <div class="card"><div class="kicker" style="font-size:13px">Team name</div><p style="font-size:22px;font-weight:700;color:var(--text)">Starver</p></div>
+        <div class="card"><div class="kicker" style="font-size:13px">Team members</div><p style="color:var(--text)"><b>Rubaiya Laskar</b> <span class="m">· Team Leader</span><br><b>Kunal Kumar</b> <span class="m">· Member</span></p></div>
+      </div>
+    </div>
+    <div style="padding-top:20px">
+      <div class="card" style="padding:0;overflow:hidden">
+        <div style="padding:10px 16px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:13px;color:var(--muted)">pasted request · live result</div>
+        <div style="padding:14px 16px;background:var(--card2);font-family:var(--mono);font-size:16px;line-height:1.55">“We need a <span class="a">modern</span> <span class="g">website</span> with <span class="g">5 pages</span> and an <span class="g">online order form</span> … Can you do it <span class="a">quickly</span>?”</div>
+      </div>
+      <p class="mono g" style="text-align:center;font-size:22px;margin:8px 0">▼ BriefReady</p>
+      <div class="grid" style="gap:10px">
+        <div class="card acc"><span class="tag g">Confirmed</span><p style="margin-top:6px">website · 5 pages · online order form · $2000 · client sends photos and menu</p></div>
+        <div class="card acc amber"><span class="tag a">Unclear</span><p style="margin-top:6px">“modern” and “quickly” need a client decision</p></div>
+        <div class="card acc red"><span class="tag r">Missing</span><p style="margin-top:6px">deadline · definition of done · audience · design · platform</p></div>
+        <div class="card acc blue"><span class="tag bl">Ask the client</span><p style="margin-top:6px">“What specific go-live date do you have in mind when you say ‘quickly’?”</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>BriefReady · We Code Coders · Round 2</span><span>1 / 13</span></div>
+</section>
+
+<!-- 2 · PROBLEM -->
+<section class="slide">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div>we-code-coders / round-2 / problem.md<span class="team">TEAM STARVER</span></div>
+  <div class="body">
+    <div class="kicker">Problem definition and evidence</div>
+    <h1>A vague request hides decisions nobody made</h1>
+    <div class="grid" style="grid-template-columns:1fr 1fr;gap:24px">
+      <div class="grid">
+        <div class="card"><h3>Our understanding</h3><p>Requests arrive by chat or email. They often skip the pages, features, content, deadline or definition of done. The builder guesses silently and the client expects something else. The fix is to clarify <b>before</b> work begins, and never let a tool invent the answers.</p></div>
+        <div class="card acc amber"><h3 class="a">Example from the brief</h3><p class="mono" style="color:var(--text)">“Build a modern website quickly”</p><p>Four words, and still unknown: how many pages, what the site must do, who provides content, and what “quickly” means.</p></div>
+        <div class="card acc"><h3 class="g">The part we solve</h3><p>Turn one pasted request into a brief that separates what is <b>confirmed</b> from what is <b>unclear</b> or <b>missing</b>, with the client’s own words quoted.</p></div>
+      </div>
+      <div class="grid" style="align-content:start">
+        <h3 style="margin:0">Evidence this problem is real</h3>
+        <div class="card"><h3>1 · The example itself</h3><p>A single sentence leaves at least five decisions open. On the live app, “Build a modern website quickly” gives 1 confirmed point, 2 unclear words and 8 missing decisions.</p></div>
+        <div class="card"><h3>2 · Everyday freelance experience</h3><p>Scope creep and rework start with details nobody asked about at the beginning.</p></div>
+        <div class="card dashed"><span class="tag a">Planned</span><h3 style="margin-top:8px">3 · Our own research</h3><p>A short survey of freelancers and student builders, plus 3 to 5 quick interviews, about unclear requests they have received and what was missing.</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>BriefReady · We Code Coders · Round 2</span><span>2 / 13</span></div>
+</section>
+
+<!-- 3 · USERS -->
+<section class="slide">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div>we-code-coders / round-2 / users.md<span class="team">TEAM STARVER</span></div>
+  <div class="body">
+    <div class="kicker">Target users · needs · setting</div>
+    <h1>Built for the person who receives the request</h1>
+    <div class="grid" style="grid-template-columns:1fr 1fr 1fr;margin-bottom:16px">
+      <div class="card"><h3 class="g">Freelancers <span class="m" style="font-weight:500">(primary)</span></h3><p><b>Need:</b> to see at once what is unclear before quoting or starting, and a ready list of questions.</p></div>
+      <div class="card"><h3 class="g">Small teams and agencies</h3><p><b>Need:</b> one shared brief, so designers and developers work from the same facts.</p></div>
+      <div class="card"><h3 class="g">Students and early-career builders</h3><p><b>Need:</b> guidance on what to ask when they take their first projects.</p></div>
+    </div>
+    <div class="grid" style="grid-template-columns:450px 1fr;margin-bottom:16px">
+      <div class="card"><h3>Indirect users: clients</h3><p>Clients are not required to use the tool. They receive short, plain questions and see their own words quoted back.</p></div>
+      <div class="card acc"><h3 class="g">Organisational setting</h3><ul>
+        <li>Used at the <b>intake stage</b>, right after a request arrives and before any estimate or work.</li>
+        <li>Fits the existing chat and email habit: copy the request in, copy the questions out.</li>
+        <li>No integrations, no login and no setup. One person can use it alone, on a laptop or a phone.</li></ul></div>
+    </div>
+    <div class="card glow"><p><b>User need in one line:</b> “Tell me what the client really said, what they didn’t, and what to ask next.”</p></div>
+  </div>
+  <div class="foot"><span>BriefReady · We Code Coders · Round 2</span><span>3 / 13</span></div>
+</section>
+
+<!-- 4 · SOLUTION -->
+<section class="slide">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div>we-code-coders / round-2 / solution.md<span class="team">TEAM STARVER</span></div>
+  <div class="body">
+    <div class="kicker">Solution · value proposition · end-to-end workflow</div>
+    <h1>BriefReady shows what is known and what is not</h1>
+    <div class="grid" style="grid-template-columns:1fr 430px;gap:24px">
+      <div class="grid" style="gap:10px">
+        <div class="card step"><div class="num">1</div><div><h4>Paste the request</h4><p>One pasted chat message, email or note is the only input (up to 5,000 characters).</p></div></div>
+        <div class="card step"><div class="num">2</div><div><h4>AI extracts what is stated</h4><p>Gemini lists deliverables, features, constraints, dates and responsibilities as JSON, each with the exact phrase from the request.</p></div></div>
+        <div class="card step"><div class="num">3</div><div><h4>Code checks and finds gaps</h4><p>Code verifies every phrase really appears in the request, flags vague terms, and lists the decisions the request does not settle.</p></div></div>
+        <div class="card step"><div class="num">4</div><div><h4>Review next to the original</h4><p>The request sits beside the review with quoted phrases highlighted. Each point is Confirmed, Unclear or Missing.</p></div></div>
+        <div class="card step"><div class="num">5</div><div><h4>Edit the brief and checklist</h4><p>Built only from confirmed details. Everything else reads “To be confirmed”.</p></div></div>
+        <div class="card step"><div class="num">6</div><div><h4>Copy the questions</h4><p>A short, prioritised list ready to send to the client, with the deadline and definition of done first.</p></div></div>
+      </div>
+      <div class="grid" style="align-content:start">
+        <div class="card acc"><h3 class="g">Value proposition</h3><p>Start every project with the same picture as the client, in minutes, without guessing.</p></div>
+        <div class="card acc amber"><h3 class="a">What it never does</h3><p>It never presents an assumption as a fact. If the client didn’t say it, it is Unclear or Missing.</p></div>
+        <div class="card acc blue"><h3 class="bl">What you control</h3><p>You can edit every part of the brief, checklist and questions before copying.</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>BriefReady · We Code Coders · Round 2</span><span>4 / 13</span></div>
+</section>
+
+<!-- 5 · FEATURES -->
+<section class="slide">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div>we-code-coders / round-2 / features.md<span class="team">TEAM STARVER</span></div>
+  <div class="body">
+    <div class="kicker">Features · what makes us different</div>
+    <h1>Six features, all built and live</h1>
+    <div class="grid" style="grid-template-columns:1fr 1fr 1fr;margin-bottom:22px">
+      <div class="card"><span class="tag g">Built</span><h3 class="g" style="margin-top:8px">1 · Side-by-side review</h3><p>The original wording is shown next to the review, with confirmed and unclear phrases highlighted.</p></div>
+      <div class="card"><span class="tag g">Built</span><h3 class="g" style="margin-top:8px">2 · Three clear labels</h3><p>Confirmed, Unclear or Missing, each with an icon and a word, never colour alone. Quotes shown.</p></div>
+      <div class="card"><span class="tag g">Built</span><h3 class="g" style="margin-top:8px">3 · Vague-word flags</h3><p>Terms such as “modern”, “simple” or “ASAP” are flagged by code, along with undecided key choices.</p></div>
+      <div class="card"><span class="tag g">Built</span><h3 class="g" style="margin-top:8px">4 · Editable brief and checklist</h3><p>Uses only confirmed details. Unresolved fields say “To be confirmed”.</p></div>
+      <div class="card"><span class="tag g">Built</span><h3 class="g" style="margin-top:8px">5 · Prioritised questions</h3><p>Plain questions, deadline and definition of done first, one click to copy.</p></div>
+      <div class="card"><span class="tag g">Built</span><h3 class="g" style="margin-top:8px">6 · Edit and copy anywhere</h3><p>Brief, checklist, questions and every review group can be edited and copied.</p></div>
+    </div>
+    <h3 style="font-size:22px;margin-bottom:12px">What makes our approach different</h3>
+    <div class="grid" style="grid-template-columns:repeat(4,1fr)">
+      <div class="card acc"><h4>Proof, not guesses</h4><p>Code rejects any “confirmed” point whose quote is not in the request.</p></div>
+      <div class="card acc"><h4>AI reads, code decides</h4><p>Labels, gaps and question order come from fixed rules, so results stay consistent.</p></div>
+      <div class="card acc"><h4>Honest blanks</h4><p>Unknowns appear as “To be confirmed”, never as filled-in assumptions.</p></div>
+      <div class="card acc"><h4>Vague words become questions</h4><p>Unclear terms turn into specific questions that quote the client’s word.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>BriefReady · We Code Coders · Round 2</span><span>5 / 13</span></div>
+</section>
+
+<!-- 6 · TECH -->
+<section class="slide">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div>we-code-coders / round-2 / tech.md<span class="team">TEAM STARVER</span></div>
+  <div class="body">
+    <div class="kicker">Technology stack · data sources · integrations</div>
+    <h1>A small website stack, now in production</h1>
+    <div class="grid" style="grid-template-columns:1fr 520px;gap:24px;margin-bottom:12px">
+      <div class="card" style="padding:6px 8px">
+        <table>
+          <tr><th>LAYER</th><th>CHOICE</th><th>WHY</th></tr>
+          <tr><td>Website</td><td>Next.js 16, React 19, TypeScript, Tailwind</td><td>Screens and API in one codebase</td></tr>
+          <tr><td>AI</td><td>Google Gemini API (gemini-3.6-flash), JSON output</td><td>Reads messy text; free tier; fast</td></tr>
+          <tr><td>Checks</td><td>Zod schemas and TypeScript rules</td><td>Predictable, testable logic</td></tr>
+          <tr><td>Saving</td><td>Browser localStorage only</td><td>No accounts; nothing held by us</td></tr>
+          <tr><td>Tests</td><td>Vitest (109 tests), Playwright (3 e2e)</td><td>Every rule checked on each change</td></tr>
+          <tr><td>Hosting</td><td>Vercel, auto-deploy from GitHub</td><td>Free live link for judges</td></tr>
+        </table>
+      </div>
+      <div class="card acc amber"><h3 class="a">Hardest part</h3><p>AI can sound sure while inventing details. A wrong “confirmed” point is worse than a missing one, so the system must never show an assumption as a fact.</p>
+        <h3 class="a" style="margin-top:14px">Second-hardest, found in Round 2</h3><p>The AI service itself can be slow or busy. Each call now has a 30-second timeout, one retry on “too many requests” or “overloaded”, and an automatic switch to a faster model.</p></div>
+    </div>
+    <p class="small" style="margin-bottom:14px">Data source: only the pasted request. No datasets and no integrations, as the brief says.</p>
+    <h3 style="font-size:22px;margin-bottom:10px">How the architecture handles it</h3>
+    <div class="flow">
+      <div class="card"><span class="tag bl">AI</span><p style="margin-top:6px">Extracts stated details as JSON, each with a quote</p></div><span class="arrow">→</span>
+      <div class="card"><span class="tag g">Code</span><p style="margin-top:6px">Checks every quote exists in the request</p></div><span class="arrow">→</span>
+      <div class="card"><span class="tag g">Code</span><p style="margin-top:6px">Flags vague terms and unsettled decisions</p></div><span class="arrow">→</span>
+      <div class="card"><span class="tag bl">AI</span><p style="margin-top:6px">Writes questions only for those gaps</p></div><span class="arrow">→</span>
+      <div class="card glow"><span class="tag g">Brief</span><p style="margin-top:6px">Editable brief, checklist, questions</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>BriefReady · We Code Coders · Round 2</span><span>6 / 13</span></div>
+</section>
+
+<!-- 7 · RESPONSIBLE -->
+<section class="slide">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div>we-code-coders / round-2 / responsible.md<span class="team">TEAM STARVER</span></div>
+  <div class="body">
+    <div class="kicker">Responsible design · now in the code</div>
+    <h1>Privacy, security and a human in charge</h1>
+    <div class="grid" style="grid-template-columns:1fr 1fr 1fr;margin-bottom:16px">
+      <div class="card acc blue"><h3 class="bl">Privacy</h3><ul>
+        <li>Nothing is kept on our servers.</li>
+        <li>Shown before pasting: “Your text is sent to the Google Gemini API to be read. Nothing is stored on our servers.”</li>
+        <li>Results stay in the user’s browser. No accounts.</li></ul></div>
+      <div class="card acc amber"><h3 class="a">Security</h3><ul>
+        <li>The API key stays on the server, never in the browser, and is removed from every log and error.</li>
+        <li>5,000-character limit in the browser <b>and</b> on the server; 10 analyses per minute per IP.</li>
+        <li>AI output validated with Zod before it is used.</li></ul></div>
+      <div class="card acc"><h3 class="g">Human oversight</h3><ul>
+        <li>Nothing is sent to anyone automatically. The user copies and sends.</li>
+        <li>Every point can be edited or removed.</li>
+        <li>Unknowns stay visible as “To be confirmed”.</li></ul></div>
+    </div>
+    <div class="grid" style="grid-template-columns:1fr 1fr 1fr">
+      <div class="card"><h3>Honest about AI</h3><p>On screen with every result: “AI can misread a request. Check the quotes before using this brief.”</p></div>
+      <div class="card"><h3>Accessibility</h3><p>Keyboard use, readable contrast, labelled controls, and labels with an icon and a word, never colour alone. Works on phone screens.</p></div>
+      <div class="card"><h3>Disclosure</h3><p>The README lists every library, the Gemini API, and that the code was written with AI coding help (Claude Code).</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>BriefReady · We Code Coders · Round 2</span><span>7 / 13</span></div>
+</section>
+
+<!-- 8 · ROUND 2 – WHAT WE BUILT -->
+<section class="slide">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div>we-code-coders / round-2 / built.md<span class="team">TEAM STARVER</span></div>
+  <div class="body">
+    <div class="kicker">Round 2 – What we built</div>
+    <h1>A working app, live for anyone to try</h1>
+    <div class="grid" style="grid-template-columns:600px 1fr;gap:24px">
+      <div class="grid" style="align-content:start">
+        <div class="card glow">
+          <p style="margin-bottom:6px"><span class="tag g">Live app</span></p>
+          <p class="link" style="margin-bottom:12px">https://briefready-jade-delta.vercel.app</p>
+          <p style="margin-bottom:6px"><span class="tag bl">Repository</span></p>
+          <p class="link">https://github.com/lrubaiya32-design/briefready</p>
+        </div>
+        <div class="card"><h3 class="g">Finished features</h3>
+          <ul class="check" style="padding-left:24px">
+            <li>Paste one request; privacy note shown before pasting</li>
+            <li>AI extraction with exact quotes; code rejects any quote not in the request</li>
+            <li>Vague-word flags and 9 key decisions checked for gaps</li>
+            <li>Side-by-side review with highlighted quotes</li>
+            <li>Editable brief and checklist; “To be confirmed” for unknowns</li>
+            <li>Prioritised client questions with one-click copy</li>
+            <li><b>Reply loop</b> with saved versions · <b>Readiness</b> indicator · <b>Export</b> to Markdown and PDF</li>
+            <li>Demo mode without a key; works on phones</li>
+          </ul></div>
+      </div>
+      <div class="grid" style="grid-template-rows:auto 1fr;gap:14px">
+        <div class="shot" style="height:100px"><img src="img/review.png" style="object-position:center" alt="Live review header with readiness indicator"><span class="cap" style="left:auto;right:10px;bottom:auto;top:8px">readiness, worked out by code</span></div>
+        <div class="shot"><img src="img/input.png" alt="Live app input screen"><span class="cap">live app · paste screen with privacy note</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>BriefReady · We Code Coders · Round 2</span><span>8 / 13</span></div>
+</section>
+
+<!-- 9 · SCREENSHOTS -->
+<section class="slide">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div>we-code-coders / round-2 / screenshots.md<span class="team">TEAM STARVER</span></div>
+  <div class="body">
+    <div class="kicker">Round 2 – the live app</div>
+    <h1>One bakery request, read end to end</h1>
+    <div class="grid" style="grid-template-columns:1.25fr 1fr 230px;gap:16px;height:515px">
+      <div class="shot"><img src="img/sidebyside.png" alt="Original request beside Confirmed and Unclear groups"><span class="cap">side-by-side review · quotes highlighted</span></div>
+      <div class="shot"><img src="img/questions-brief.png" alt="Prioritised questions and brief" style="object-position:top center"><span class="cap">prioritised questions · brief</span></div>
+      <div class="shot"><img src="img/mobile.png" alt="Phone view of the app"><span class="cap">phone view</span></div>
+    </div>
+    <p class="small" style="margin-top:10px">Real screenshots of the deployed app, taken with Playwright. Request: “Hi! We run a small bakery and need a modern website with 5 pages and an online order form. We will send the photos and menu. Budget is $2000. Can you do it quickly?” Result: 5 confirmed, 2 unclear, 5 missing, in 13 seconds.</p>
+  </div>
+  <div class="foot"><span>BriefReady · We Code Coders · Round 2</span><span>9 / 13</span></div>
+</section>
+
+<!-- 10 · CHANGES, LIMITS, NEXT -->
+<section class="slide">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div>we-code-coders / round-2 / changes.md<span class="team">TEAM STARVER</span></div>
+  <div class="body">
+    <div class="kicker">Round 2 – changes · limits · next</div>
+    <h1>What changed, what doesn’t work yet, what’s next</h1>
+    <div class="grid" style="grid-template-columns:1fr 1fr 1fr;gap:18px">
+      <div class="card acc"><h3 class="g">Changed since Round 1</h3><ul>
+        <li><b>All three planned improvements were delivered early</b>, in Round 2 instead of Round 3: reply loop, readiness indicator, Markdown/PDF export.</li>
+        <li><b>Model changed to gemini-3.6-flash</b> for speed, with automatic fallback to gemini-3.5-flash-lite.</li>
+        <li><b>One retry</b> on “too many requests” or “overloaded”, a <b>30-second timeout</b> per call, and clear error messages.</li>
+        <li>109 unit tests and 3 end-to-end tests, including a phone screen.</li></ul></div>
+      <div class="card acc amber"><h3 class="a">What doesn’t work yet</h3><ul>
+        <li><b>Gemini can be slow under load.</b> Most analyses take 10–30 s, but busy periods can push this toward a minute.</li>
+        <li><b>Free-tier limits.</b> Heavy use can hit Gemini’s request quota; users then see “Too many requests right now. Please wait a minute and try again.”</li>
+        <li><b>English only.</b> Vague words, checklists and questions are written for English requests.</li></ul></div>
+      <div class="card acc blue"><h3 class="bl">Round 3 improvements</h3>
+        <p style="margin-bottom:8px"><b>1 · Client answer link.</b> A link the client opens to answer the questions directly; answers flow back into the brief.</p>
+        <p style="margin-bottom:8px"><b>2 · Project-type checklists, plus Hindi and Bengali.</b> Different key decisions for websites, apps, design and content work, and requests in Hindi or Bengali.</p>
+        <p><b>3 · Read screenshots, emails and PDFs.</b> Upload the request as it arrived instead of copying the text out first.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>BriefReady · We Code Coders · Round 2</span><span>10 / 13</span></div>
+</section>
+
+<!-- 11 · PLAN -->
+<section class="slide">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div>we-code-coders / round-2 / plan.md<span class="team">TEAM STARVER</span></div>
+  <div class="body">
+    <div class="kicker">Development plan across three rounds</div>
+    <h1>A focused plan two people can finish</h1>
+    <div class="grid" style="grid-template-columns:1fr 1fr 1fr;margin-bottom:16px">
+      <div class="card acc"><span class="tag g">Round 1 · The plan</span> <span class="tag g">Done</span><h3 style="margin-top:10px">This document</h3><ul>
+        <li>Problem, users and research</li><li>Workflow, features, stack</li><li>Responsible design and roles</li></ul></div>
+      <div class="card acc blue"><span class="tag bl">Round 2 · The build</span> <span class="tag g">Done</span><h3 style="margin-top:10px">Core workflow end to end</h3><ul>
+        <li>Paste, review, edit brief, copy questions</li><li>Quote check and vague-word flags</li><li>Repo and live link, tools list</li>
+        <li><b>Plus</b> the three Round 3 improvements, early</li></ul></div>
+      <div class="card acc amber"><span class="tag a">Round 3 · The finish</span><h3 style="margin-top:10px">New improvements and polish</h3><ul>
+        <li>Client answer link</li><li>Project-type checklists, Hindi and Bengali</li><li>Read screenshots, emails and PDFs</li><li>Test-user feedback, reliability, presentation</li></ul></div>
+    </div>
+    <div class="card" style="margin-bottom:16px"><h3 class="g">Three improvements named in Round 1: all delivered in Round 2</h3>
+      <div class="grid" style="grid-template-columns:1fr 1fr 1fr;margin-top:6px">
+        <p><span class="g">✓</span> <b>1 · Reply loop.</b> Paste the client’s answers and the brief updates; up to 10 versions kept in the browser.</p>
+        <p><span class="g">✓</span> <b>2 · Readiness indicator.</b> “Ready to build”, “Almost ready”, “Needs client answers” or “Not ready”, worked out by code.</p>
+        <p><span class="g">✓</span> <b>3 · Export.</b> Download the brief, checklist and questions as Markdown, or print to PDF.</p></div></div>
+    <div class="grid" style="grid-template-columns:1fr 1fr">
+      <div class="card"><h3>Why this stays feasible</h3><ul><li>One main screen, one clear flow</li><li>Free tiers, no login, no integrations</li><li>Simple rules, covered by automated tests</li></ul></div>
+      <div class="card dashed" style="border-color:var(--line)"><h3 class="m">Build rules we follow</h3><ul><li>All code written inside the official build window</li><li>Reused libraries, templates and AI tools disclosed</li><li>Pricing and contracts left out</li></ul></div>
+    </div>
+  </div>
+  <div class="foot"><span>BriefReady · We Code Coders · Round 2</span><span>11 / 13</span></div>
+</section>
+
+<!-- 12 · TEAM -->
+<section class="slide">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div>we-code-coders / round-2 / team.md<span class="team">TEAM STARVER</span></div>
+  <div class="body">
+    <div class="kicker">Role allocation · team and participant details</div>
+    <h1>Two people, clear ownership</h1>
+    <div class="card" style="padding:6px 8px;margin-bottom:22px"><table>
+      <tr><th style="width:200px">NAME</th><th style="width:160px">ROLE</th><th>RESPONSIBILITIES</th></tr>
+      <tr><td>Rubaiya Laskar</td><td>Team Leader</td><td>AI and logic: Gemini prompts and extraction, quote check, Confirmed, Unclear and Missing labels, vague-word list, question prioritisation. Also the plan document and pitch.</td></tr>
+      <tr><td>Kunal Kumar</td><td>Member</td><td>Website: screens and layout, side-by-side review, editing and copying, deployment, accessibility and the demo flow.</td></tr>
+      <tr><td>Both</td><td>Shared</td><td>Survey and interviews, sample requests for testing, README with disclosures, final presentation. Each member also completes the individual submission.</td></tr>
+    </table></div>
+    <h3 style="font-size:22px;margin-bottom:10px">Team and participant details</h3>
+    <div class="card" style="padding:6px 8px"><table>
+      <tr><th>TEAM NAME</th><th>FULL NAME</th><th>ROLE</th><th>COLLEGE / YEAR</th><th>EMAIL</th></tr>
+      <tr><td style="font-weight:400;color:#c9d1d9">Starver</td><td>Rubaiya Laskar</td><td>Team Leader</td><td>Heritage Institute of Technology, BTech Data Science, 2025–2029</td><td>lrubaiya32@gmail.com</td></tr>
+      <tr><td style="font-weight:400;color:#c9d1d9">Starver</td><td>Kunal Kumar</td><td>Member</td><td>Heritage Institute of Technology, 2025–2029</td><td>kk6200782285@gmail.com</td></tr>
+    </table></div>
+  </div>
+  <div class="foot"><span>BriefReady · We Code Coders · Round 2</span><span>12 / 13</span></div>
+</section>
+
+<!-- 13 · IMPACT -->
+<section class="slide">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div>we-code-coders / round-2 / impact.md<span class="team">TEAM STARVER</span></div>
+  <div class="body">
+    <div class="kicker">Expected impact · future scope</div>
+    <h1>Fewer misunderstandings, faster starts</h1>
+    <div class="grid" style="grid-template-columns:1fr 1fr;gap:24px">
+      <div class="grid" style="align-content:start;gap:12px">
+        <h3 class="g" style="font-size:22px;margin:0">Expected impact</h3>
+        <div class="card"><h3>For freelancers and teams</h3><p>Start from a clear brief. Less time lost to guessing, rework and scope creep.</p></div>
+        <div class="card"><h3>For clients</h3><p>Get simple, specific questions and see their own words quoted back.</p></div>
+        <div class="card"><h3>For trust</h3><p>Both sides agree on what “done” means before work begins.</p></div>
+        <div class="card acc glow"><h3 class="g">Our demo targets, now met</h3><p>A brief in seconds to a minute · every confirmed point has a quote · every gap has a question.</p></div>
+      </div>
+      <div class="grid" style="align-content:start;gap:12px">
+        <h3 class="bl" style="font-size:22px;margin:0">Future scope</h3>
+        <div class="card"><h3>Client answer link <span class="tag a" style="vertical-align:middle">Round 3</span></h3><p>A simple link where clients answer the questions themselves.</p></div>
+        <div class="card"><h3>More project types and languages <span class="tag a" style="vertical-align:middle">Round 3</span></h3><p>Checklists for apps, design and content, plus Hindi and Bengali.</p></div>
+        <div class="card"><h3>Read where requests arrive</h3><p>Screenshots, emails and PDFs in Round 3; later, email and WhatsApp connections.</p></div>
+        <div class="card"><h3>Hand-off to build tools</h3><p>Export the brief to Notion, Trello or Jira, with estimates and timelines.</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>BriefReady · We Code Coders · Round 2</span><span>13 / 13</span></div>
+</section>
+
+</body>
+</html>

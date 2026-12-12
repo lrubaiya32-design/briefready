@@ -80,3 +80,52 @@ The bug "The AI service could not be reached" had three causes, found with a sta
 43. **Loading text** changed from "a few seconds" to "usually 10-30 seconds, sometimes up to a minute", to match measured times.
 44. **`@google/genai` 3.7.0** is already the latest version, so it was not upgraded.
 45. **Flaky test start, seen twice:** right after editing source files, the first `vitest run` failed in every file with "Cannot read properties of undefined (reading 'config')". It passed on every rerun and could not be reproduced (cold cache, warm cache, edited sources). No test was changed for it. If it shows up again, run the tests a second time.
+
+## Round 3 (13 Dec 2026, made without the owner)
+
+The owner was not available. Each choice below was made on the most reasonable reading of the Round 3 prompt.
+
+### Client answer link
+46. **Everything travels in the URL fragment** (`/answer#q=…` and `/#a=…`). Browsers never send the fragment to a server, so nothing is stored or logged anywhere. JSON is compressed with `lz-string` (`compressToEncodedURIComponent`, URL-safe).
+47. **Checksum (FNV-1a) inside the link** detects links that were cut short or edited by hand. It is not a security feature: anyone can make a link. That is fine, because answers only become Confirmed items quoting the client's words, and the freelancer sees them before adding. Zod checks the shape. Errors are friendly: broken, edited, wrong kind of link, or made by a newer version.
+48. **Short keys in the payload** (`t`, `l`, `qs`…) keep links short. A typical link with 8 questions is about 1,500–2,500 characters.
+49. **Link length:** above 4,000 characters the app warns that some apps cut long links. Above 30,000 it offers only the text version. Both thresholds are well under what browsers accept, and the warning targets chat apps and SMS.
+50. **Answers are capped at 1,000 characters each** (the textarea has `maxLength`, and the decoder cuts too). Blank answers count as "I don't know yet".
+51. **Importing needs one click** ("Add answers to the brief"). Opening the link shows the answers first. This lets the freelancer check what comes in and avoids changing a brief behind their back. Then the hash is removed from the address bar (`history.replaceState`), so a refresh or Back does not offer them again.
+52. **Import is code-only (no AI call):** each answer becomes a Confirmed item for the topic of the question it answers, quoting the client's words. The answers are added under the request as "Client answers (from the answer link):" so the quote check still finds every quote in the text. An answer that is itself vague ("soon") is not confirmed, and the question stays open.
+53. **An answered topic is no longer Unclear:** once the client gives a date, "quickly" is settled. This only applies to topics answered through the link.
+54. **Duplicates:** each set of answers is identified by link id + send time. Opening the same link again changes nothing ("already added"). A new send with the same answer for the same topic is also skipped.
+55. **Matching answers to the right brief:** the link id is stored with the brief. If the answers belong to an earlier version saved in this browser, the app offers to open that one. If they belong to no saved brief, it warns and offers "Add to the open brief anyway" plus a text copy. If no brief is open at all, it explains and offers the text copy.
+56. **The answer page speaks the language of the questions** (English, Hindi or Bengali labels) and uses no technical words. The client's draft answers are saved on their device per link, so a refresh loses nothing. The page is `noindex`.
+57. **The questions in the link are always the current ones:** the link is rebuilt from the edited questions each time it is shown, with the same id.
+
+### Project types and languages
+58. **Five types:** website, app, design, content, other. Website and other use the original 9 key decisions, so earlier behaviour and tests are unchanged. App: platforms, login, offline use, app store. Design: file formats, revisions, source files, brand assets. Content: number of pieces, length, tone, SEO. Deadline and definition of done are in every type.
+59. **Code decides the type** from weighted keywords in English, Hindi and Bengali (`src/lib/projectType.ts`). The AI's guess is used only when no keyword matches, or to break a tie. "Web app" counts towards app, not website. The source is shown ("Detected from the words: “logo”", "Chosen by you").
+60. **Changing the type re-checks at once in the browser** (`rederive`, no AI call). The previous version is kept under "Previous versions". Edits to review items are not carried over to the new type: the archived version still has them.
+61. **Language is detected by code** from Devanagari/Bengali letters and a list of Hinglish words (2+ strong words). Hinglish counts as Hindi for the questions.
+62. **Questions are written in the request's language by default.** The switch (English / हिन्दी / বাংলা) rewrites them from templates at once, without the AI. In AI mode the next update asks Gemini to write in the chosen language. Switching language replaces manual edits to questions (the screen says so).
+63. **UI labels stay in English** (as asked). Item labels ("Budget: ₹20,000") stay in English, while quotes stay in the original script.
+64. **Quote check for Indic text:** text is stored as NFC. Matching works per character in NFD with lower-casing, skips zero-width joiners and soft hyphens, maps । and ॥ to ".", and treats Devanagari and Bengali digits as digits. Word boundaries use Unicode letter and mark classes, because JavaScript's `\b` only knows ASCII.
+65. **Fonts:** a system font stack with Indic fallbacks (Nirmala UI on Windows, Noto Sans Devanagari/Bengali on Android and Linux, Kohinoor on Apple). No web font is downloaded, which keeps the page light. Rendering was checked in Chromium screenshots.
+
+### File upload
+66. **.txt and .eml are read in the browser** (no upload). The .eml reader handles headers, multipart, quoted-printable, base64 and encoded subjects, and takes the plain-text part (or HTML turned into text). Attachments are skipped.
+67. **Screenshots and PDFs go to `/api/read-file`** as multipart. The limit is 4 MB (Vercel accepts request bodies up to 4.5 MB). The type is checked by its first bytes as well as its name. A password-protected PDF is detected by its `/Encrypt` entry and refused with a clear message.
+68. **Gemini transcribes the file** and returns `ok`, `no_text` or `unreadable`, so blurry or empty images get a specific message. Each attempt has a 60s timeout, with the same retry and fallback as analysis. The file is not stored.
+69. **The user must check the text** in the box "Text we read from your file — check it" before anything is analysed. The text is capped at 20,000 characters for review. Analysis still needs 5,000 or fewer, and the box says so.
+70. **Demo mode cannot read images or PDFs**, and says so. To test the upload flow without a key, the e2e fixture is a real screenshot with its text stored in a PNG `tEXt` chunk, which demo mode reads (`scripts/make-fixtures.mjs`).
+71. **Separate rate limit for files:** 6 per minute per IP. `BRIEFREADY_RATE_LIMIT_PER_MIN` overrides both limits (the e2e tests set it to 1000).
+
+### Reliability and usability
+72. **One request at a time:** a ref guard plus a disabled button, so a double click sends one request.
+73. **Refresh mid-analysis:** a "pending" marker is kept while a request runs. After a refresh the app says the analysis did not finish and offers "Run it again". It does not re-run automatically, which could repeat a paid call.
+74. **The browser gives up after 150s** (the server can try several models). Offline is detected before sending and after a failure. Every failed analysis has a "Try again" button. Technical detail is folded under "Details".
+75. **Corrupted saved data** is detected and replaced, and a note says the app started fresh.
+76. **Inputs are read-only until the page is ready** (a fraction of a second after load), so text typed during loading is not lost when the saved state is restored.
+77. **Elapsed seconds** are shown while waiting, with "this can take up to a minute".
+78. **"How it works" (3 steps)** is shown on the first screen until a brief exists. Two Indic samples and a design sample were added.
+
+### Testing
+79. **Vitest start-up flake (item 45), better understood but not solved:** for up to about a minute after a test file is created or changed, Vitest on this Windows machine can fail every suite in that run with "reading 'config'" / "failed to find the current suite" before any test code runs. It then clears by itself without any change, and the same files pass on every later run. Seen with both the forks and threads pools. Turning off the on-disk module cache (`fsModuleCache: false`) and using `pool: "threads"` made it rarer but did not remove it. It never involves a real test failure, so no test was changed. If it happens: wait a moment and run `npm test` again.
+80. **The Playwright expect timeout was raised to 15s:** the first analyses on a cold server, with several workers in parallel, sometimes took more than 5s.

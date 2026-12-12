@@ -260,7 +260,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
       const parts = [
         r.added === 1 ? "Added 1 answer to Confirmed." : `Added ${r.added} answers to Confirmed.`,
         r.duplicates ? `${r.duplicates} already in the brief.` : "",
-        r.dontKnow ? `${r.dontKnow} marked “${DONT_KNOW_TEXT}”: still open.` : "",
+        r.dontKnow ? `${r.dontKnow} left blank or marked “${DONT_KNOW_TEXT}”: still open.` : "",
         r.notConfirmed
           ? `${r.notConfirmed} too vague to confirm (for example “soon”): still open, ask again.`
           : "",
