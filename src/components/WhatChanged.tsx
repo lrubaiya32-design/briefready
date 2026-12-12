@@ -46,7 +46,7 @@ export function WhatChanged({ changes, onClose }: { changes: Changes; onClose: (
                 <StatusBadge status="confirmed" />
                 <span className="break-words">
                   {n.text}
-                  {n.quote && n.quote !== n.text ? (
+                  {n.quote && !n.text.includes(n.quote) ? (
                     <span className="text-slate-700">
                       {" "}
                       (client wrote: <q>{n.quote}</q>)
