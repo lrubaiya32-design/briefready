@@ -281,6 +281,14 @@ test("Copy for WhatsApp and Copy for email: polite numbered messages with the an
   expect(clip).not.toContain("http");
   expect(clip.endsWith("Thank you!")).toBe(true);
 
+  // A link with the automatic name: the message says "your project", not the client's first line.
+  await page.getByRole("button", { name: "Make answer link" }).click();
+  const autoLink = await page.getByLabel("Answer link for your client").inputValue();
+  await send.getByRole("button", { name: "Copy for WhatsApp" }).click();
+  clip = await readClipboard(page);
+  expect(clip).toContain("about your project.");
+  expect(clip).toContain(autoLink);
+
   await page.getByLabel("Project name shown to the client").fill("Bakery site");
   const link = await page.getByLabel("Answer link for your client").inputValue();
   await send.getByRole("button", { name: "Copy for WhatsApp" }).click();

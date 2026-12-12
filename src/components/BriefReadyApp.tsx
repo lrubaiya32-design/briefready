@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { importAnswers } from "@/lib/answerImport";
 import {
+  autoTitle,
   BRIEFS_KEY,
   briefTitle,
   clearAllData,
@@ -1355,7 +1356,7 @@ function ClientLinkPanel({
   const messageInput: MessageInput = {
     lang,
     // A name the user typed; otherwise the message says "your project".
-    title: cl?.title.trim() || ws.title.trim(),
+    title: cl && cl.title.trim() !== autoTitle(ws) ? cl.title.trim() : ws.title.trim(),
     questions: ws.questions.map((q) => q.text),
     link: link && size !== "too_long" ? link : undefined,
   };
