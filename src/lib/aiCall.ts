@@ -133,6 +133,8 @@ export interface RunOptions {
   /** Removes secrets from any text before it is logged or returned. */
   redact: (s: string) => string;
   log?: (msg: string) => void;
+  /** Per-attempt limit for this call (default aiTiming.callTimeoutMs). */
+  callTimeoutMs?: number;
 }
 
 /**
@@ -144,7 +146,7 @@ export interface RunOptions {
  */
 export async function runWithFallback<T>(
   attempt: (model: string, signal: AbortSignal) => Promise<T>,
-  { primaryModel, redact, log = (m) => console.error(m) }: RunOptions,
+  { primaryModel, redact, log = (m) => console.error(m), callTimeoutMs }: RunOptions,
 ): Promise<T> {
   let last: { kind: AiErrorKind; err: unknown; model: string } | undefined;
   let sawRateLimit = false;
@@ -152,7 +154,7 @@ export async function runWithFallback<T>(
   for (const model of modelChain(primaryModel)) {
     for (let tryNo = 1; tryNo <= 2; tryNo++) {
       try {
-        return await withTimeout((signal) => attempt(model, signal), aiTiming.callTimeoutMs);
+        return await withTimeout((signal) => attempt(model, signal), callTimeoutMs ?? aiTiming.callTimeoutMs);
       } catch (err) {
         const kind = classifyAiError(err);
         const status = upstreamStatus(err);

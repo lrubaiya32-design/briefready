@@ -37,3 +37,12 @@ export function clientIp(headers: Headers): string {
   if (fwd) return fwd.split(",")[0].trim() || "unknown";
   return headers.get("x-real-ip")?.trim() || "unknown";
 }
+
+/**
+ * Requests per minute per IP. BRIEFREADY_RATE_LIMIT_PER_MIN overrides the
+ * default (the end-to-end tests run many analyses from one address).
+ */
+export function perMinuteLimit(defaultLimit: number): number {
+  const n = Number(process.env.BRIEFREADY_RATE_LIMIT_PER_MIN);
+  return Number.isInteger(n) && n > 0 ? n : defaultLimit;
+}

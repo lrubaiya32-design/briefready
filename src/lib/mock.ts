@@ -1,4 +1,4 @@
-import { DATE_PATTERN } from "./classify";
+import { DATE_PATTERN, DATE_PATTERN_INDIC, DIGIT } from "./classify";
 import type { Extractor, QuestionWriter } from "./pipeline";
 import type { ExtractKind, ExtractedItem } from "./schemas";
 
@@ -16,10 +16,59 @@ interface Pattern {
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-// Order matters: earlier patterns claim text first. Responsibilities come
-// before dates so "we will send the text next week" stays one content item;
-// design comes before deliverables so "our existing logo" is branding, not the thing to build.
+/** Unicode-aware word boundaries (JS \b only knows ASCII letters). */
+const B = "(?<![\\p{L}\\p{M}\\p{N}])";
+const E = "(?![\\p{L}\\p{M}\\p{N}])";
+const words = (alternatives: string) => new RegExp(`${B}(?:${alternatives})${E}`, "giu");
+const NUM = `(?:${DIGIT}+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty)`;
+
+// Order matters: earlier patterns claim text first. Counts of pieces come
+// before deliverables so "5 blog articles" is not read as "a blog".
+// Responsibilities come before dates so "we will send the text next week"
+// stays one content item; design comes before deliverables so "our existing
+// logo" is branding, not the thing to build.
 const PATTERNS: Pattern[] = [
+  {
+    kind: "quantity",
+    re: new RegExp(
+      `${B}${NUM}\\s+(?:(?:blog |seo )?articles?|(?:blog |instagram |social media )?posts|captions|product descriptions|लेख|आर्टिकल|পোস্ট|আর্টিকেল|লেখা)${E}`,
+      "giu",
+    ),
+    label: (m) => `Pieces: ${m}`,
+  },
+  {
+    kind: "length",
+    re: new RegExp(`${DIGIT}[\\d,]*\\s*(?:-\\s*${DIGIT}+\\s*)?(?:words?|शब्द|শব্দ)${E}`, "giu"),
+    label: (m) => `Length: ${m}`,
+  },
+  {
+    kind: "revisions",
+    re: new RegExp(
+      `${B}${NUM}\\s+(?:rounds? of (?:changes|revisions|edits)|revisions?|रिविज़न|राउंड|রিভিশন|রাউন্ড)${E}`,
+      "giu",
+    ),
+    label: (m) => `Revisions: ${m}`,
+  },
+  {
+    kind: "files",
+    re: words("source files?|editable files?|(?:psd|ai|figma|eps) files?|सोर्स फ़ाइल|সোর্স ফাইল"),
+    label: (m) => `Source files: ${m}`,
+  },
+  {
+    kind: "format",
+    re: new RegExp(`${B}(?:png|svg|jpe?g|print|instagram (?:post|story)s?|a4|a3)${E}|${DIGIT}+\\s?[x×]\\s?${DIGIT}+(?:\\s?px)?`, "giu"),
+    label: (m) => `Format: ${m}`,
+  },
+  {
+    kind: "tone",
+    re: /\b(?:friendly|formal|casual|fun|witty|conversational)\s+tone\b|\btone\s+(?:should be|is)\s+\w+/gi,
+    label: (m) => `Tone: ${m}`,
+  },
+  {
+    kind: "seo",
+    re: /\bseo keywords?\b[^.\n]{0,40}|\bkeywords?:\s*[^.\n]{1,60}/gi,
+    label: (m) => `SEO: ${m}`,
+  },
   {
     kind: "design",
     re: /\b(?:(?:our|my|the|existing) (?:logo|brand(?:ing)?|brand colou?rs|colou?rs|style ?guide)|figma(?: files?)?|mock-?ups?|wireframes?|dark mode)\b/gi,
@@ -70,6 +119,47 @@ const PATTERNS: Pattern[] = [
     re: /\b(?:done when|finished when|complete when|sign[- ]off|signoff|acceptance)\b[^.\n]{0,60}/gi,
     label: (m) => `Done when: ${m}`,
   },
+  {
+    kind: "offline",
+    re: words("offline|without internet|ऑफ़लाइन|ऑफलाइन|অফলাইন"),
+    label: (m) => `Offline: ${m}`,
+  },
+  {
+    kind: "publishing",
+    re: words("play ?store|app ?store|google play|प्ले स्टोर|প্লে স্টোর"),
+    label: (m) => `Publishing: ${m}`,
+  },
+  /* ---- Hindi and Bengali ---- */
+  {
+    kind: "responsibility",
+    re: /(?:हम|मैं)[^।.\n]{0,30}?(?:देंगे|दूँगा|दूंगा|दूँगी|दूंगी|भेजेंगे)|(?:আমরা|আমি)[^।.\n]{0,30}?(?:দেব|দেবো|পাঠাব|পাঠাবো)/gu,
+    label: (m) => `Client provides: ${m}`,
+  },
+  {
+    kind: "deliverable",
+    re: words("वेबसाइट|ऐप|एप|लोगो|पोस्टर|ওয়েবসাইট|অ্যাপ|লোগো|পোস্টার"),
+    label: (m) => `Deliverable: ${m}`,
+  },
+  {
+    kind: "page",
+    re: new RegExp(`${DIGIT}+\\s*(?:पेज|पन्ने|পেজ|পাতা)${E}`, "giu"),
+    label: (m) => `Pages: ${m}`,
+  },
+  {
+    kind: "date",
+    re: new RegExp(DATE_PATTERN_INDIC.source, "giu"),
+    label: (m) => `Deadline: ${m}`,
+  },
+  {
+    kind: "budget",
+    re: new RegExp(`(?:₹|৳|rs\\.?)\\s?${DIGIT}[${DIGIT.slice(1, -1)},.]*|${DIGIT}[${DIGIT.slice(1, -1)},.]*\\s?(?:रुपये|रुपए|টাকা|rupees|taka)`, "giu"),
+    label: (m) => `Budget: ${m}`,
+  },
+  {
+    kind: "platform",
+    re: words("एंड्रॉइड|एंड्रॉयड|आईफोन|অ্যান্ড্রয়েড|আইফোন"),
+    label: (m) => `Platform: ${m}`,
+  },
 ];
 
 export function mockExtract(request: string): ExtractedItem[] {
@@ -91,7 +181,7 @@ export function mockExtract(request: string): ExtractedItem[] {
 
 export const mockExtractor: Extractor = {
   async extract(request) {
-    return mockExtract(request);
+    return { items: mockExtract(request) };
   },
 };
 

@@ -19,8 +19,11 @@ export interface Readiness {
  *  - needs-answers: at least 3 key decisions confirmed
  *  - not-ready:     fewer than 3 confirmed
  */
-export function computeReadiness(missingCount: number, unclearCount: number): Readiness {
-  const total = REQUIRED_TOPICS.length;
+export function computeReadiness(
+  missingCount: number,
+  unclearCount: number,
+  total: number = REQUIRED_TOPICS.length,
+): Readiness {
   const missing = Math.min(Math.max(0, missingCount), total);
   const covered = total - missing;
   const percent = Math.round((covered / total) * 100);

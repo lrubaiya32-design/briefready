@@ -59,6 +59,104 @@ export const VAGUE_WORDS: VagueWord[] = [
   { phrase: "something like", topic: "design", why: "The reference is not specific." },
   { phrase: "stuff", topic: "features", why: "The items are not named." },
   { phrase: "things", topic: "features", why: "The items are not named." },
+  { phrase: "catchy", topic: "tone", why: "No concrete tone or style is described." },
+  { phrase: "engaging", topic: "tone", why: "No concrete tone or style is described." },
+  { phrase: "a few articles", topic: "pieces", why: "The number of pieces is not stated." },
+  { phrase: "some articles", topic: "pieces", why: "The number of pieces is not stated." },
+  { phrase: "some posts", topic: "pieces", why: "The number of pieces is not stated." },
+];
+
+const SOON = "No actual date is given.";
+const STYLE = "No concrete style or standard is described.";
+const SCOPE = "The scope is not defined.";
+const PRICE = "No budget figure is given.";
+const PAGES = "The number of pages is not stated.";
+
+/** Hindi (Devanagari) vague words. */
+export const VAGUE_WORDS_HI: VagueWord[] = [
+  { phrase: "जल्द से जल्द", topic: "deadline", why: SOON },
+  { phrase: "जल्दी से जल्दी", topic: "deadline", why: SOON },
+  { phrase: "जल्दी", topic: "deadline", why: SOON },
+  { phrase: "जल्द", topic: "deadline", why: SOON },
+  { phrase: "तुरंत", topic: "deadline", why: SOON },
+  { phrase: "फटाफट", topic: "deadline", why: SOON },
+  { phrase: "अच्छा", topic: "design", why: STYLE },
+  { phrase: "अच्छी", topic: "design", why: STYLE },
+  { phrase: "अच्छे", topic: "design", why: STYLE },
+  { phrase: "बढ़िया", topic: "design", why: STYLE },
+  { phrase: "सुंदर", topic: "design", why: STYLE },
+  { phrase: "आधुनिक", topic: "design", why: STYLE },
+  { phrase: "मॉडर्न", topic: "design", why: STYLE },
+  { phrase: "प्रोफेशनल", topic: "design", why: STYLE },
+  { phrase: "आकर्षक", topic: "design", why: STYLE },
+  { phrase: "शानदार", topic: "design", why: STYLE },
+  { phrase: "कम बजट", topic: "budget", why: PRICE },
+  { phrase: "सस्ता", topic: "budget", why: PRICE },
+  { phrase: "सस्ती", topic: "budget", why: PRICE },
+  { phrase: "यूज़र फ्रेंडली", topic: "features", why: "Means different things to different people." },
+  { phrase: "आसान", topic: "features", why: SCOPE },
+  { phrase: "सरल", topic: "features", why: SCOPE },
+  { phrase: "सिंपल", topic: "features", why: SCOPE },
+  { phrase: "कुछ पेज", topic: "pages", why: PAGES },
+  { phrase: "कुछ पन्ने", topic: "pages", why: PAGES },
+  { phrase: "वगैरह", topic: "features", why: "The full list is not stated." },
+];
+
+/** Bengali vague words. */
+export const VAGUE_WORDS_BN: VagueWord[] = [
+  { phrase: "যত তাড়াতাড়ি সম্ভব", topic: "deadline", why: SOON },
+  { phrase: "তাড়াতাড়ি", topic: "deadline", why: SOON },
+  { phrase: "দ্রুত", topic: "deadline", why: SOON },
+  { phrase: "শীঘ্রই", topic: "deadline", why: SOON },
+  { phrase: "এখনই", topic: "deadline", why: SOON },
+  { phrase: "ভালো", topic: "design", why: STYLE },
+  { phrase: "সুন্দর", topic: "design", why: STYLE },
+  { phrase: "আধুনিক", topic: "design", why: STYLE },
+  { phrase: "মডার্ন", topic: "design", why: STYLE },
+  { phrase: "প্রফেশনাল", topic: "design", why: STYLE },
+  { phrase: "আকর্ষণীয়", topic: "design", why: STYLE },
+  { phrase: "দারুণ", topic: "design", why: STYLE },
+  { phrase: "কম খরচে", topic: "budget", why: PRICE },
+  { phrase: "কম বাজেটে", topic: "budget", why: PRICE },
+  { phrase: "সস্তা", topic: "budget", why: PRICE },
+  { phrase: "সহজ", topic: "features", why: SCOPE },
+  { phrase: "সিম্পল", topic: "features", why: SCOPE },
+  { phrase: "কয়েকটা পেজ", topic: "pages", why: PAGES },
+  { phrase: "কিছু পেজ", topic: "pages", why: PAGES },
+  { phrase: "ইত্যাদি", topic: "features", why: "The full list is not stated." },
+];
+
+/** Hindi and Bengali vague words written in Latin letters (Hinglish / Banglish). */
+export const VAGUE_WORDS_LATIN: VagueWord[] = [
+  { phrase: "jaldi se jaldi", topic: "deadline", why: SOON },
+  { phrase: "jaldi", topic: "deadline", why: SOON },
+  { phrase: "jald", topic: "deadline", why: SOON },
+  { phrase: "turant", topic: "deadline", why: SOON },
+  { phrase: "fatafat", topic: "deadline", why: SOON },
+  { phrase: "taratari", topic: "deadline", why: SOON },
+  { phrase: "accha", topic: "design", why: STYLE },
+  { phrase: "achha", topic: "design", why: STYLE },
+  { phrase: "acchi", topic: "design", why: STYLE },
+  { phrase: "achhi", topic: "design", why: STYLE },
+  { phrase: "badhiya", topic: "design", why: STYLE },
+  { phrase: "sundar", topic: "design", why: STYLE },
+  { phrase: "sundor", topic: "design", why: STYLE },
+  { phrase: "zabardast", topic: "design", why: STYLE },
+  { phrase: "bhalo", topic: "design", why: STYLE },
+  { phrase: "sasta", topic: "budget", why: PRICE },
+  { phrase: "sasti", topic: "budget", why: PRICE },
+  { phrase: "sosta", topic: "budget", why: PRICE },
+  { phrase: "aasan", topic: "features", why: SCOPE },
+  { phrase: "asaan", topic: "features", why: SCOPE },
+  { phrase: "kuch pages", topic: "pages", why: PAGES },
+];
+
+/** Every list together: English, Hindi, Bengali and Latin-script Hindi/Bengali. */
+export const ALL_VAGUE_WORDS: VagueWord[] = [
+  ...VAGUE_WORDS,
+  ...VAGUE_WORDS_HI,
+  ...VAGUE_WORDS_BN,
+  ...VAGUE_WORDS_LATIN,
 ];
 
 export interface VagueMatch {
@@ -78,19 +176,21 @@ function escapeRegex(s: string): string {
 function phraseRegex(phrase: string): RegExp {
   // Spaces/hyphens in the phrase may be any whitespace or hyphen in the text.
   const body = phrase
+    .normalize("NFC")
     .split(/[\s-]+/)
     .map(escapeRegex)
     .join("[\\s\\-\\u2010-\\u2014]+");
   // Word boundaries that also respect hyphenated words ("fast-food" still
-  // flags "fast", but "breakfast" does not).
-  return new RegExp(`(?<![\\p{L}\\p{N}])${body}(?![\\p{L}\\p{N}])`, "giu");
+  // flags "fast", but "breakfast" does not). Combining marks (\p{M}) count as
+  // part of a word, so Hindi "जल्द" does not match inside "जल्दी".
+  return new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${body}(?![\\p{L}\\p{M}\\p{N}])`, "giu");
 }
 
 /**
  * Find every vague phrase in the request. Each phrase is reported once
  * (first occurrence). Overlapping matches keep the longer phrase.
  */
-export function findVagueWords(request: string, list: VagueWord[] = VAGUE_WORDS): VagueMatch[] {
+export function findVagueWords(request: string, list: VagueWord[] = ALL_VAGUE_WORDS): VagueMatch[] {
   const sorted = [...list].sort((a, b) => b.phrase.length - a.phrase.length);
   const taken: Array<[number, number]> = [];
   const seen = new Set<string>();

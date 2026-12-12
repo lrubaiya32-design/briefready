@@ -1,6 +1,6 @@
 import { cleanQuote, findQuoteSpan, type Span } from "./normalize";
 import type { ExtractedItem } from "./schemas";
-import { VAGUE_WORDS } from "./vagueWords";
+import { ALL_VAGUE_WORDS } from "./vagueWords";
 
 export type RejectReason = "not-in-request" | "too-short" | "vague-only" | "duplicate";
 
@@ -24,11 +24,19 @@ const STOPWORDS = new Set(
   (
     "a an the and or but of to for in on at by with from as is are be been it its this that these those " +
     "i we you he she they me us our your my their please need needs want wants would like could can " +
-    "make build create do get have has some any very really just also so too all more"
-  ).split(" "),
+    "make build create do get have has some any very really just also so too all more " +
+    // Hinglish filler
+    "hai hain chahiye karna karo kar mujhe humein hume ek aur bhi ke ki ko se liye mera meri hamara pls plz " +
+    // Hindi filler
+    "है हैं चाहिए करना करो कर मुझे हमें एक और भी के की को से लिए मेरा मेरी हमारा हमारी बनाना बनाओ बना दो " +
+    // Bengali filler
+    "একটা একটি চাই আমার আমাদের করে করুন দিন দাও এবং আর ও জন্য বানাতে বানিয়ে লাগবে হবে"
+  )
+    .split(" ")
+    .map((w) => w.normalize("NFD")),
 );
 
-const VAGUE_SET = new Set(VAGUE_WORDS.map((v) => v.phrase.toLowerCase()));
+const VAGUE_SET = new Set(ALL_VAGUE_WORDS.map((v) => cleanQuote(v.phrase)));
 
 /**
  * True when a quote says nothing concrete: once vague words and filler
@@ -44,7 +52,7 @@ export function isVagueOnly(quote: string): boolean {
     }
   }
   const words = q
-    .split(/[^\p{L}\p{N}$£€%]+/u)
+    .split(/[^\p{L}\p{M}\p{N}$£€₹৳%]+/u)
     .filter(Boolean)
     .filter((w) => !STOPWORDS.has(w) && !VAGUE_SET.has(w));
   return words.length === 0;
@@ -63,7 +71,7 @@ export function checkQuotes(request: string, items: ExtractedItem[]): QuoteCheck
 
   for (const item of items) {
     const cleaned = cleanQuote(item.quote);
-    if (cleaned.replace(/[^\p{L}\p{N}]/gu, "").length < 2) {
+    if (cleaned.replace(/[^\p{L}\p{M}\p{N}]/gu, "").length < 2) {
       rejected.push({ item, reason: "too-short" });
       continue;
     }

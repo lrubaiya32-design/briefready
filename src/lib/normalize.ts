@@ -2,6 +2,11 @@
  * Text normalisation used by the quote check and by highlighting.
  *
  * Rules (applied to both the request and each quote):
+ *  - Unicode canonical form: every character is decomposed (NFD), so a
+ *    composed letter and its decomposed spelling match (e.g. Bengali "ড়"
+ *    written as one code point or as "ড" + nukta). Requests are stored as NFC.
+ *  - zero-width joiner / non-joiner / BOM / soft hyphen removed (common in
+ *    Hindi and Bengali text copied from phones)
  *  - lower-case
  *  - curly single quotes / apostrophes -> '
  *  - curly double quotes -> "
@@ -30,7 +35,12 @@ const CHAR_MAP: Record<string, string> = {
   "‒": "-",
   "−": "-",
   "…": "...",
+  "।": ".",
+  "॥": ".",
 };
+
+/** Invisible characters that must never stop a match. */
+const INVISIBLE = new Set(["\u200b", "\u200c", "\u200d", "\u2060", "\ufeff", "\u00ad"]);
 
 function isSpace(ch: string): boolean {
   return /\s/u.test(ch) || ch === " ";
@@ -62,7 +72,8 @@ export function normalizeWithMap(input: string): NormalizedText {
       }
       pendingSpace = -1;
     }
-    const replaced = CHAR_MAP[ch] ?? ch.toLowerCase();
+    if (INVISIBLE.has(ch)) continue;
+    const replaced = CHAR_MAP[ch] ?? ch.normalize("NFD").toLowerCase();
     for (const r of replaced) {
       out.push(r);
       map.push(i);
@@ -82,7 +93,7 @@ export function normalize(input: string): string {
  */
 export function cleanQuote(quote: string): string {
   let q = normalize(quote);
-  const edge = /^["'\s]+|["'\s.,;:!?]+$/g;
+  const edge = /^["'\s]+|["'\s.,;:!?]+$/g; // danda (।) is mapped to "." above
   let prev = "";
   while (prev !== q) {
     prev = q;

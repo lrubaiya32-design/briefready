@@ -1,5 +1,9 @@
 import { classifyItem } from "./classify";
-import { checkQuotes, type VerifiedItem } from "./quoteCheck";
+import { detectLanguage, type Lang } from "./lang";
+import { detectProjectType } from "./projectType";
+import { baseQuestion, vagueFollowUp } from "./questions";
+import { cleanQuote } from "./normalize";
+import { checkQuotes } from "./quoteCheck";
 import type {
   Analysis,
   BriefField,
@@ -7,22 +11,42 @@ import type {
   ExtractedItem,
   Question,
   ReviewItem,
+  StatedItem,
 } from "./schemas";
-import { REQUIRED_TOPICS, TOPICS, TOPIC_IDS, topicPriority, type TopicId } from "./topics";
+import {
+  DEFAULT_TYPE,
+  requiredTopics,
+  TOPICS,
+  topicLabel,
+  topicPriority,
+  type ProjectType,
+  type TopicId,
+} from "./topics";
 import { findVagueWords } from "./vagueWords";
 
 export const TO_BE_CONFIRMED = "To be confirmed";
 
+/** Text added under the request by the reply loop and by imported client answers. */
+const FOLLOW_UP_HEADING = /\n\nClient (?:reply|answers)[^\n]*:\n/;
+
+/** The request as the client first wrote it (without later replies). */
+export function originalPart(request: string): string {
+  return request.split(FOLLOW_UP_HEADING)[0];
+}
+
 /* ---------------- Step 2+: build review items ---------------- */
 
-export function toConfirmed(verified: VerifiedItem[]): ReviewItem[] {
+export function toConfirmed(
+  verified: Array<StatedItem & { span?: { start: number } }>,
+  type: ProjectType = DEFAULT_TYPE,
+): ReviewItem[] {
   return verified
-    .slice()
-    .sort((a, b) => a.span.start - b.span.start)
-    .map((v, i) => ({
+    .map((v, i) => ({ v, i, at: v.span?.start ?? i }))
+    .sort((a, b) => a.at - b.at || a.i - b.i)
+    .map(({ v }, i) => ({
       id: `c${i + 1}`,
       status: "confirmed" as const,
-      topic: classifyItem(v.kind, v.quote),
+      topic: v.topic ?? classifyItem(v.kind, v.quote, type),
       text: v.text,
       quote: v.quote,
     }));
@@ -40,20 +64,24 @@ export function toUnclear(request: string): ReviewItem[] {
 }
 
 /**
- * Step 4: gap check. Every required key decision that is not covered by a
- * verified Confirmed item becomes Missing. Unclear items do NOT count as
- * coverage ("quickly" is not a deadline).
+ * Step 4: gap check. Every key decision of the project type that is not
+ * covered by a verified Confirmed item becomes Missing. Unclear items do NOT
+ * count as coverage ("quickly" is not a deadline).
  */
-export function findGaps(confirmed: ReviewItem[]): ReviewItem[] {
+export function findGaps(confirmed: ReviewItem[], type: ProjectType = DEFAULT_TYPE): ReviewItem[] {
   const covered = new Set<TopicId>(
     confirmed.filter((c) => c.status === "confirmed" && c.quote).map((c) => c.topic),
   );
-  return REQUIRED_TOPICS.filter((t) => !covered.has(t)).map((t) => ({
-    id: `m-${t}`,
-    status: "missing" as const,
-    topic: t,
-    text: `${TOPICS[t].label}: ${TOPICS[t].missingText}`,
-  }));
+  // "5 blog articles" says what is delivered as well as how many.
+  if (type === "content" && covered.has("pieces")) covered.add("deliverable");
+  return requiredTopics(type)
+    .filter((t) => !covered.has(t))
+    .map((t) => ({
+      id: `m-${t}`,
+      status: "missing" as const,
+      topic: t,
+      text: `${topicLabel(t, type)}: ${TOPICS[t].missingText}`,
+    }));
 }
 
 /* ---------------- Step 5: questions ---------------- */
@@ -72,7 +100,7 @@ export interface QuestionSlot {
  * same thing twice ("quickly" and a missing deadline share one question).
  * Confirmed items never get a slot.
  */
-export function buildQuestionSlots(items: ReviewItem[]): QuestionSlot[] {
+export function buildQuestionSlots(items: ReviewItem[], type: ProjectType = DEFAULT_TYPE): QuestionSlot[] {
   const byTopic = new Map<TopicId, QuestionSlot>();
   for (const item of items) {
     if (item.status === "confirmed") continue;
@@ -85,37 +113,25 @@ export function buildQuestionSlots(items: ReviewItem[]): QuestionSlot[] {
     if (item.status === "unclear" && item.quote) slot.vagueQuotes.push(item.quote);
     if (item.status === "missing") slot.missing = true;
   }
-  return sortByPriority([...byTopic.values()]);
+  return sortByPriority([...byTopic.values()], type);
 }
 
-/** Fixed priority: deadline, definition of done, then the rest of TOPIC_IDS. */
-export function sortByPriority<T extends { topic: TopicId }>(list: T[]): T[] {
+/** Fixed priority: deadline, definition of done, then the type's other decisions, then extras. */
+export function sortByPriority<T extends { topic: TopicId }>(list: T[], type: ProjectType = DEFAULT_TYPE): T[] {
   return list
     .map((x, i) => ({ x, i }))
-    .sort((a, b) => topicPriority(a.x.topic) - topicPriority(b.x.topic) || a.i - b.i)
+    .sort((a, b) => topicPriority(a.x.topic, type) - topicPriority(b.x.topic, type) || a.i - b.i)
     .map(({ x }) => x);
 }
 
-/** Plain, deterministic question per topic (used in mock mode and as fallback). */
-export function templateQuestion(slot: QuestionSlot, deliverable = "project"): string {
-  const said =
-    slot.vagueQuotes.length > 0
-      ? ` You said ${slot.vagueQuotes.map((q) => `"${q}"`).join(" and ")}. What does that mean in practice?`
-      : "";
-  const base: Record<TopicId, string> = {
-    deadline: `What date does the ${deliverable} need to go live?`,
-    done: `How will we both know the ${deliverable} is finished? What must be working for you to sign it off?`,
-    deliverable: "What exactly should be built or delivered (for example a website, app, logo or document)?",
-    pages: "Which pages or screens do you need?",
-    features: "What are the main things people must be able to do with it?",
-    content: "Who will provide the text, images and other content, and when?",
-    audience: "Who is it for? Who are the main users or customers?",
-    design: "Do you have a logo, brand colours, or examples of designs you like?",
-    platform: "Are there any platform, hosting or technology requirements?",
-    budget: "What budget do you have for this?",
-    other: "Is there anything else we should agree on before starting?",
-  };
-  return `${base[slot.topic]}${said}`;
+/** Plain, deterministic question per topic (demo mode, fallback, and language switch). */
+export function templateQuestion(
+  slot: QuestionSlot,
+  deliverable = "project",
+  lang: Lang = "en",
+  type: ProjectType = DEFAULT_TYPE,
+): string {
+  return `${baseQuestion(slot.topic, lang, deliverable, type)}${vagueFollowUp(slot.vagueQuotes, lang)}`;
 }
 
 /**
@@ -127,6 +143,8 @@ export function assembleQuestions(
   slots: QuestionSlot[],
   drafts: Array<{ id: string; question: string }>,
   deliverable?: string,
+  lang: Lang = "en",
+  type: ProjectType = DEFAULT_TYPE,
 ): Question[] {
   const byId = new Map<string, string>();
   for (const d of drafts) {
@@ -136,56 +154,153 @@ export function assembleQuestions(
     id: s.id,
     topic: s.topic,
     itemIds: s.itemIds,
-    text: byId.get(s.id) || templateQuestion(s, deliverable),
+    text: byId.get(s.id) || templateQuestion(s, deliverable, lang, type),
   }));
 }
 
 /* ---------------- Step 6: brief + checklist ---------------- */
 
-export function buildBrief(confirmed: ReviewItem[]): BriefField[] {
-  const topics = TOPIC_IDS.filter((t) => TOPICS[t].required || t === "budget" || t === "other");
-  return topics
-    .map((t) => {
-      const quotes = confirmed
-        .filter((c) => c.status === "confirmed" && c.topic === t && c.quote)
-        .map((c) => c.quote as string);
-      const unique = [...new Set(quotes)];
-      return {
-        topic: t,
-        label: TOPICS[t].label,
-        value: unique.length ? unique.join("; ") : TO_BE_CONFIRMED,
-        confirmed: unique.length > 0,
-      };
-    })
-    .filter((f) => TOPICS[f.topic].required || f.confirmed);
+function quotesFor(confirmed: ReviewItem[], topic: TopicId): string[] {
+  return [
+    ...new Set(
+      confirmed.filter((c) => c.status === "confirmed" && c.topic === topic && c.quote).map((c) => c.quote as string),
+    ),
+  ];
 }
 
-export function buildChecklist(confirmed: ReviewItem[]): ChecklistEntry[] {
-  return REQUIRED_TOPICS.map((t) => {
-    const quotes = confirmed.filter((c) => c.topic === t && c.quote).map((c) => c.quote as string);
+/**
+ * The brief: every key decision of the type (confirmed quote or "To be
+ * confirmed"), then any other confirmed topic (budget, notes, ...).
+ */
+export function buildBrief(confirmed: ReviewItem[], type: ProjectType = DEFAULT_TYPE): BriefField[] {
+  const required = requiredTopics(type);
+  const extras = [...new Set(confirmed.map((c) => c.topic))]
+    .filter((t) => !required.includes(t))
+    .sort((a, b) => topicPriority(a, type) - topicPriority(b, type));
+  return [...required, ...extras]
+    .map((t) => {
+      const quotes = quotesFor(confirmed, t);
+      return {
+        topic: t,
+        label: topicLabel(t, type),
+        value: quotes.length ? quotes.join("; ") : TO_BE_CONFIRMED,
+        confirmed: quotes.length > 0,
+      };
+    })
+    .filter((f) => required.includes(f.topic) || f.confirmed);
+}
+
+export function buildChecklist(confirmed: ReviewItem[], type: ProjectType = DEFAULT_TYPE): ChecklistEntry[] {
+  return requiredTopics(type).map((t) => {
+    const quotes = quotesFor(confirmed, t);
     const ok = quotes.length > 0;
     return {
       id: `k-${t}`,
-      text: ok
-        ? `${TOPICS[t].label}: ${[...new Set(quotes)].join("; ")}`
-        : `${TOPICS[t].label}: ${TO_BE_CONFIRMED}`,
+      text: `${topicLabel(t, type)}: ${ok ? quotes.join("; ") : TO_BE_CONFIRMED}`,
       done: ok,
     };
   });
 }
 
-/** Short name for the deliverable, used inside template questions. */
+/** Short name for the deliverable, used inside English template questions. */
 export function deliverableName(confirmed: ReviewItem[]): string | undefined {
   const d = confirmed.find((c) => c.topic === "deliverable" && c.quote);
   if (!d?.quote) return undefined;
   const q = d.quote.replace(/^(?:a|an|the|new|my|our)\s+/i, "").trim();
-  return q.length > 0 && q.length <= 40 ? q.toLowerCase() : undefined;
+  // Only plain Latin names read well inside an English sentence.
+  return q.length > 0 && q.length <= 40 && /^[\p{Script=Latin}\d\s'-]+$/u.test(q) ? q.toLowerCase() : undefined;
+}
+
+/* ---------------- The code part of the pipeline ---------------- */
+
+export interface CoreResult {
+  stated: StatedItem[];
+  rejectedCount: number;
+  confirmed: ReviewItem[];
+  unclear: ReviewItem[];
+  missing: ReviewItem[];
+  slots: QuestionSlot[];
+}
+
+/**
+ * Steps 2-5 (all code): quote check, topics, vague words, gaps, question
+ * slots. Pure and deterministic, so the browser can re-run it instantly when
+ * the user changes the project type.
+ */
+export function deriveCore(request: string, items: Array<ExtractedItem | StatedItem>, type: ProjectType): CoreResult {
+  const { verified, rejected } = checkQuotes(request, items);
+  const topicByQuote = new Map(
+    items.filter((i): i is StatedItem => "topic" in i && !!i.topic).map((i) => [`${i.kind}|${cleanQuote(i.quote)}`, i.topic]),
+  );
+  const withTopic = verified.map((v) => ({ ...v, topic: topicByQuote.get(`${v.kind}|${cleanQuote(v.quote)}`) }));
+  const confirmed = toConfirmed(withTopic, type);
+  // A topic the client answered directly (answer link) is no longer unclear:
+  // "quickly" is settled once the client has given the date.
+  const answered = new Set(withTopic.map((v) => v.topic).filter(Boolean));
+  const unclear = toUnclear(request).filter((u) => !answered.has(u.topic));
+  const missing = findGaps(confirmed, type);
+  const stated: StatedItem[] = withTopic.map(({ kind, text, quote, topic }) =>
+    topic ? { kind, text, quote, topic } : { kind, text, quote },
+  );
+  return {
+    stated,
+    rejectedCount: rejected.length,
+    confirmed,
+    unclear,
+    missing,
+    slots: buildQuestionSlots([...unclear, ...missing], type),
+  };
+}
+
+export interface Settings {
+  projectType: ProjectType;
+  typeSource: Analysis["typeSource"];
+  typeKeywords: string[];
+  language: Lang;
+  questionLang: Lang;
+}
+
+/** Step 6: questions, brief and checklist. */
+export function finishAnalysis(
+  request: string,
+  core: CoreResult,
+  drafts: Array<{ id: string; question: string }>,
+  settings: Settings,
+  mode: "ai" | "mock",
+  extraRejected = 0,
+): Analysis {
+  const type = settings.projectType;
+  const deliverable = deliverableName(core.confirmed);
+  return {
+    mode,
+    request,
+    ...settings,
+    stated: core.stated,
+    confirmed: core.confirmed,
+    unclear: core.unclear,
+    missing: core.missing,
+    questions: assembleQuestions(core.slots, drafts, deliverable, settings.questionLang, type),
+    brief: buildBrief(core.confirmed, type),
+    checklist: buildChecklist(core.confirmed, type),
+    rejectedCount: core.rejectedCount + extraRejected,
+  };
 }
 
 /* ---------------- Whole pipeline ---------------- */
 
+export interface ExtractorResult {
+  items: ExtractedItem[];
+  /** The AI's guess at the project type (a hint only). */
+  projectType?: ProjectType;
+}
+
 export interface Extractor {
-  extract(request: string): Promise<ExtractedItem[]>;
+  extract(request: string): Promise<ExtractedItem[] | ExtractorResult>;
+}
+
+export interface WriterOptions {
+  lang: Lang;
+  type: ProjectType;
 }
 
 export interface QuestionWriter {
@@ -193,6 +308,7 @@ export interface QuestionWriter {
     request: string,
     slots: QuestionSlot[],
     items: ReviewItem[],
+    options?: WriterOptions,
   ): Promise<Array<{ id: string; question: string }>>;
 }
 
@@ -200,32 +316,94 @@ export interface RunOptions {
   extractor: Extractor;
   writer: QuestionWriter;
   mode: "ai" | "mock";
+  /** The user's own choice of project type (overrides detection). */
+  projectType?: ProjectType;
+  /** The user's own choice of question language (overrides detection). */
+  questionLang?: Lang;
 }
 
 /** Runs steps 1-6. AI reads (extract, write questions); code decides everything else. */
-export async function runPipeline(request: string, opts: RunOptions): Promise<Analysis> {
+export async function runPipeline(rawRequest: string, opts: RunOptions): Promise<Analysis> {
+  const request = rawRequest.normalize("NFC");
   const extracted = await opts.extractor.extract(request);
-  const { verified, rejected } = checkQuotes(request, extracted);
-  const confirmed = toConfirmed(verified);
-  const unclear = toUnclear(request);
-  const missing = findGaps(confirmed);
+  const result: ExtractorResult = Array.isArray(extracted) ? { items: extracted } : extracted;
 
-  const slots = buildQuestionSlots([...unclear, ...missing]);
-  const drafts = slots.length
-    ? await opts.writer.write(request, slots, [...unclear, ...missing])
+  const original = originalPart(request);
+  const detected = detectProjectType(original, result.projectType);
+  const language = detectLanguage(original).lang;
+  const settings: Settings = opts.projectType
+    ? { projectType: opts.projectType, typeSource: "user", typeKeywords: [], language, questionLang: language }
+    : {
+        projectType: detected.type,
+        typeSource: detected.source,
+        typeKeywords: detected.keywords,
+        language,
+        questionLang: language,
+      };
+  if (opts.questionLang) settings.questionLang = opts.questionLang;
+
+  const core = deriveCore(request, result.items, settings.projectType);
+  const drafts = core.slots.length
+    ? await opts.writer.write(request, core.slots, [...core.unclear, ...core.missing], {
+        lang: settings.questionLang,
+        type: settings.projectType,
+      })
     : [];
-  const deliverable = deliverableName(confirmed);
-  const questions = assembleQuestions(slots, drafts, deliverable);
+  return finishAnalysis(request, core, drafts, settings, opts.mode);
+}
 
-  return {
-    mode: opts.mode,
-    request,
-    confirmed,
-    unclear,
-    missing,
-    questions,
-    brief: buildBrief(confirmed),
-    checklist: buildChecklist(confirmed),
-    rejectedCount: rejected.length,
+/* ---------------- Re-check in the browser ---------------- */
+
+/** Stated items of an analysis saved before Round 3 (no `stated` field). */
+function legacyStated(a: Analysis): StatedItem[] {
+  const kindOf: Partial<Record<TopicId, StatedItem["kind"]>> = {
+    deliverable: "deliverable",
+    pages: "page",
+    features: "feature",
+    deadline: "date",
+    content: "responsibility",
+    audience: "audience",
+    design: "design",
+    platform: "platform",
+    budget: "budget",
+    done: "acceptance",
   };
+  return a.confirmed
+    .filter((c) => c.quote)
+    .map((c) => ({ kind: kindOf[c.topic] ?? "constraint", text: c.text, quote: c.quote as string }));
+}
+
+/**
+ * Rebuild an analysis for another project type and/or question language,
+ * without calling the AI. Question wording is kept for topics that still
+ * have a question in the same language; new ones use the fixed templates.
+ */
+export function rederive(
+  a: Analysis,
+  change: { projectType?: ProjectType; questionLang?: Lang; request?: string; extraStated?: StatedItem[] },
+  currentQuestions: Question[] = a.questions,
+): Analysis {
+  const projectType = change.projectType ?? a.projectType;
+  const questionLang = change.questionLang ?? a.questionLang;
+  const request = (change.request ?? a.request).normalize("NFC");
+  const stated = [...(a.stated.length ? a.stated : legacyStated(a)), ...(change.extraStated ?? [])];
+  const core = deriveCore(request, stated, projectType);
+  const drafts =
+    questionLang === a.questionLang ? currentQuestions.map((q) => ({ id: q.id, question: q.text })) : [];
+  const typeChanged = projectType !== a.projectType;
+  return finishAnalysis(
+    request,
+    core,
+    drafts,
+    {
+      projectType,
+      typeSource: typeChanged ? "user" : a.typeSource,
+      typeKeywords: typeChanged ? [] : a.typeKeywords,
+      language: a.language,
+      questionLang,
+    },
+    a.mode,
+    // Items rejected by the AI quote check earlier stay counted.
+    Math.max(0, a.rejectedCount),
+  );
 }

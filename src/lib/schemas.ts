@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { TOPIC_IDS } from "./topics";
+import { LANGS } from "./lang";
+import { PROJECT_TYPES, TOPIC_IDS } from "./topics";
 
 export const MAX_INPUT_CHARS = 5000;
 
@@ -16,6 +17,17 @@ export const EXTRACT_KINDS = [
   "budget",
   "acceptance",
   "constraint",
+  // Round 3: key decisions of apps, design jobs and content writing.
+  "format",
+  "revisions",
+  "files",
+  "quantity",
+  "length",
+  "tone",
+  "seo",
+  "login",
+  "offline",
+  "publishing",
 ] as const;
 export type ExtractKind = (typeof EXTRACT_KINDS)[number];
 
@@ -30,6 +42,8 @@ export type ExtractedItem = z.infer<typeof ExtractedItemSchema>;
 
 export const ExtractionSchema = z.object({
   items: z.array(ExtractedItemSchema).max(60),
+  /** The AI's guess at the project type. A hint only: code decides. */
+  projectType: z.enum(PROJECT_TYPES).optional().catch(undefined),
 });
 export type Extraction = z.infer<typeof ExtractionSchema>;
 
@@ -53,6 +67,10 @@ export const AnalyseRequestSchema = z.object({
     .trim()
     .min(1, "Please paste a project request first.")
     .max(MAX_INPUT_CHARS, `The request is too long (max ${MAX_INPUT_CHARS} characters).`),
+  /** Set when the user picked the project type themselves. */
+  projectType: z.enum(PROJECT_TYPES).optional(),
+  /** Set when the user picked the language for the client questions. */
+  questionLang: z.enum(LANGS).optional(),
 });
 
 /* ---------- Pipeline output (also sent to the browser) ---------- */
@@ -92,9 +110,32 @@ export const ChecklistEntrySchema = z.object({
 });
 export type ChecklistEntry = z.infer<typeof ChecklistEntrySchema>;
 
+/** A verified stated item: its quote is an exact substring of the request. */
+export const StatedItemSchema = z.object({
+  kind: z.enum(EXTRACT_KINDS),
+  text: z.string(),
+  quote: z.string(),
+  /** Set when code already knows the topic (e.g. a client's answer to a topic's question). */
+  topic: TopicSchema.optional(),
+});
+export type StatedItem = z.infer<typeof StatedItemSchema>;
+
+export const TYPE_SOURCES = ["keywords", "ai", "default", "user"] as const;
+
 export const AnalysisSchema = z.object({
   mode: z.enum(["ai", "mock"]),
   request: z.string(),
+  /** Project type decided by code (or chosen by the user). */
+  projectType: z.enum(PROJECT_TYPES).default("website"),
+  typeSource: z.enum(TYPE_SOURCES).default("default"),
+  /** The words that decided the type, e.g. ["website"]. */
+  typeKeywords: z.array(z.string()).default([]),
+  /** Language the request is written in (detected by code). */
+  language: z.enum(LANGS).default("en"),
+  /** Language the client questions are written in. */
+  questionLang: z.enum(LANGS).default("en"),
+  /** Verified stated items, kept so the review can be re-checked in the browser. */
+  stated: z.array(StatedItemSchema).default([]),
   confirmed: z.array(ReviewItemSchema),
   unclear: z.array(ReviewItemSchema),
   missing: z.array(ReviewItemSchema),
