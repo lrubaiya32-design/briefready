@@ -172,3 +172,8 @@ The owner was not available. Each choice below was made on the most reasonable r
 
 ### Testing
 105. **E2e warm-up:** the first page loads on a cold `next start` sometimes took more than the 15s wait when the machine was busy, so the first test of a worker failed now and then. A Playwright global setup now loads the page, a demo, `/answer` and `/print`, and runs one analysis before the tests start. Timeouts were not raised.
+
+### First-run guidance and readiness explained
+106. **"How it works" has 4 steps:** Paste or upload → Review → Ask your client → Ready brief. It is shown until the first brief exists. Below the input, a dashed placeholder says what the review will show and points to "Try a demo".
+107. **Tooltips** ("?" buttons) explain Confirmed, Unclear, Missing and readiness. They open on hover, on keyboard focus or on tap, close with Escape, and are also the button's accessible description, so screen readers hear them. Colour is never the only signal: every status has a text label and an icon.
+108. **Readiness explained:** under the readiness meter, "What stops it being ready" lists every missing decision and every vague word. Each has a "Show" button that scrolls to the item and focuses it (no smooth scroll if the user prefers reduced motion). When nothing blocks, it says so. These two features were built together because they share the readiness panel, so they are one commit.

@@ -83,3 +83,31 @@ describe("highlight marks", () => {
     ]);
   });
 });
+
+describe("readiness blockers", () => {
+  it("lists every missing decision, then every vague point, with the item to jump to", async () => {
+    const { readinessBlockers } = await import("@/lib/readiness");
+    const b = readinessBlockers(
+      [
+        { id: "m1", text: "Deadline: No go-live date or deadline is given." },
+        { id: "m2", text: "Odd item without a colon" },
+      ],
+      [{ id: "u1", text: '"quickly" is vague.', quote: "quickly" }],
+    );
+    expect(b).toEqual([
+      { itemId: "m1", kind: "missing", label: "Deadline", hint: "Missing: ask the client" },
+      { itemId: "m2", kind: "missing", label: "Odd item without a colon", hint: "Missing: ask the client" },
+      { itemId: "u1", kind: "unclear", label: "“quickly”", hint: "Vague: ask what it means" },
+    ]);
+    expect(readinessBlockers([], [])).toEqual([]);
+  });
+
+  it("a ready brief has no blockers; a demo brief lists its open points", async () => {
+    const { readinessBlockers, computeReadiness } = await import("@/lib/readiness");
+    const { loadDemo } = await import("@/lib/demo");
+    const ws = await loadDemo("en");
+    const b = readinessBlockers(ws.missing, ws.unclear);
+    expect(b.length).toBe(ws.missing.length + ws.unclear.length);
+    expect(computeReadiness(0, 0, 9).label).toBe("Ready to build");
+  });
+});

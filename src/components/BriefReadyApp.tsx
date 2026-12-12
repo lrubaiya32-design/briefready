@@ -38,7 +38,7 @@ import { LANG_LABELS, LANGS, type Lang } from "@/lib/lang";
 import { rederive, type PipelineStep } from "@/lib/pipeline";
 import { emailMessage, whatsappMessage, type MessageInput } from "@/lib/messages";
 import { printModel } from "@/lib/printModel";
-import { computeReadiness } from "@/lib/readiness";
+import { computeReadiness, readinessBlockers, type Blocker } from "@/lib/readiness";
 import { SAMPLES } from "@/lib/samples";
 import { MAX_INPUT_CHARS, type ReviewItem } from "@/lib/schemas";
 import { loadJson, loadJsonChecked, removeKey, saveFailing, saveJson, saveTracked, subscribeSaveStatus } from "@/lib/storage";
@@ -64,7 +64,7 @@ import { MyBriefs } from "./MyBriefs";
 import { WhatChanged } from "./WhatChanged";
 import { PrintBrief } from "./PrintBrief";
 import { Progress } from "./Progress";
-import { btn, Card, CopyButton, EditableRow, StatusBadge, WarningIcon, type Status } from "./ui";
+import { btn, Card, CopyButton, EditableRow, InfoTip, StatusBadge, WarningIcon, type Status } from "./ui";
 
 type What = "analyse" | "reply";
 type Phase =
@@ -481,6 +481,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
   const replyTooLong = !replyHasLink && replyCombined.length > MAX_INPUT_CHARS;
   const type = ws?.analysis.projectType ?? "website";
   const readiness = ws ? computeReadiness(ws.missing.length, ws.unclear.length, requiredTopics(type).length) : null;
+  const blockers = ws ? readinessBlockers(ws.missing, ws.unclear) : [];
 
   function exportMarkdown() {
     if (!ws) return;
@@ -757,6 +758,22 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
         ) : null}
 
         {/* ---------------- Results ---------------- */}
+        {!ws && phase.kind !== "loading" ? (
+          <section
+            aria-labelledby="empty-review-h"
+            className="rounded-xl border-2 border-dashed border-slate-300 bg-white/60 p-5 text-sm text-slate-800"
+            data-testid="empty-review"
+          >
+            <h2 id="empty-review-h" className="text-base font-semibold text-slate-900">
+              Your review will appear here
+            </h2>
+            <p className="mt-1">
+              You will see what is <strong>Confirmed</strong> (with the client&apos;s exact words), what is{" "}
+              <strong>Unclear</strong> and what is <strong>Missing</strong>, plus the questions to send. Paste a request
+              above, upload a screenshot, or press <strong>Try a demo</strong> to see a finished example.
+            </p>
+          </section>
+        ) : null}
         {ws ? (
           <div className="flex flex-col gap-5" data-testid="results">
             <div className="flex flex-col gap-3">
@@ -812,7 +829,15 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
               {readiness ? (
                 <div className="rounded-md border border-slate-200 bg-white p-3" data-testid="readiness">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <span className="font-semibold text-slate-900">Readiness: {readiness.label}</span>
+                    <span className="inline-flex items-center gap-2 font-semibold text-slate-900">
+                      Readiness: {readiness.label}
+                      <InfoTip label="How is readiness worked out?">
+                        BriefReady counts the key decisions for this type of job (for a website: deadline, pages,
+                        features, content and more). <strong>Ready to build</strong> means none is missing and nothing
+                        is vague. <strong>Almost ready</strong> means at most 2 are missing. Worked out by code, not
+                        the AI.
+                      </InfoTip>
+                    </span>
                     <span className="text-slate-700">
                       {readiness.covered} of {readiness.total} key decisions confirmed · {ws.unclear.length} unclear
                     </span>
@@ -828,6 +853,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
                   >
                     <div className="h-full bg-indigo-700" style={{ width: `${readiness.percent}%` }} />
                   </div>
+                  <Blockers blockers={blockers} />
                 </div>
               ) : null}
             </div>
@@ -861,6 +887,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
                   status="confirmed"
                   title="Confirmed"
                   description="Stated in the request. Each one shows the exact quote."
+                  tip="The client really said this. Each item shows their exact words, and code checked that those words are in the request. Nothing is guessed."
                   empty="Nothing could be confirmed from the request."
                   items={ws.confirmed}
                   onChange={(fn) => updateItems("confirmed", fn)}
@@ -869,6 +896,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
                   status="unclear"
                   title="Unclear"
                   description="Mentioned, but too vague to build from."
+                  tip="The client mentioned it, but too vaguely to build from, for example “soon”, “modern” or “cheap”. Ask what they mean."
                   empty="No vague words found."
                   items={ws.unclear}
                   onChange={(fn) => updateItems("unclear", fn)}
@@ -877,6 +905,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
                   status="missing"
                   title="Missing"
                   description={`Key decisions for a ${PROJECT_TYPE_LABELS[type].toLowerCase()} job that the request never mentions.`}
+                  tip="A decision you need before you start this type of job, which the request never mentions. In the brief it reads “To be confirmed”. Ask the client."
                   empty="Every key decision is covered."
                   items={ws.missing}
                   onChange={(fn) => updateItems("missing", fn)}
@@ -1205,15 +1234,16 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
 function HowItWorks() {
   const steps = [
     ["Paste or upload", "the client's message: an email, a chat, a screenshot or a PDF. English, Hindi or Bengali."],
-    ["Check the review", "what is confirmed (with the client's exact words), what is unclear and what is missing."],
-    ["Send the questions", "copy them or send an answer link. When the client replies, the brief updates."],
+    ["Review", "what is Confirmed (with the client's exact words), what is Unclear and what is Missing."],
+    ["Ask your client", "copy the questions for WhatsApp or email, or send a link they can answer on their phone."],
+    ["Ready brief", "their answers update the brief. Download it as a PDF when nothing is left to confirm."],
   ];
   return (
     <section aria-labelledby="how-h" className="rounded-xl border border-slate-200 bg-white p-4 print:hidden">
       <h2 id="how-h" className="text-base font-semibold text-slate-900">
         How it works
       </h2>
-      <ol className="mt-2 grid gap-3 sm:grid-cols-3">
+      <ol className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {steps.map(([title, text], i) => (
           <li key={title} className="flex gap-3">
             <span
@@ -1571,6 +1601,7 @@ function ItemGroup({
   status,
   title,
   description,
+  tip,
   empty,
   items,
   onChange,
@@ -1578,6 +1609,7 @@ function ItemGroup({
   status: Status;
   title: string;
   description: string;
+  tip: string;
   empty: string;
   items: ReviewItem[];
   onChange: (fn: (list: ReviewItem[]) => ReviewItem[]) => void;
@@ -1594,7 +1626,11 @@ function ItemGroup({
           </span>
         </span>
       }
-      description={description}
+      description={
+        <>
+          {description} <InfoTip label={`What does ${title} mean?`}>{tip}</InfoTip>
+        </>
+      }
       actions={items.length ? <CopyButton what={title.toLowerCase()} getText={() => formatItems(items)} /> : null}
     >
       {items.length === 0 ? (
@@ -1602,7 +1638,13 @@ function ItemGroup({
       ) : (
         <ul className="flex flex-col gap-2" data-testid={`group-${status}`}>
           {items.map((item, i) => (
-            <li key={item.id} className="rounded-md border border-slate-200 p-2" data-testid="review-item">
+            <li
+              key={item.id}
+              id={reviewItemId(item.id)}
+              tabIndex={-1}
+              className="scroll-mt-4 rounded-md border border-slate-200 p-2 focus:outline-2 focus:outline-offset-2 focus:outline-indigo-700"
+              data-testid="review-item"
+            >
               <EditableRow
                 text={item.text}
                 itemLabel={`${title.toLowerCase()} item ${i + 1}`}
@@ -1621,5 +1663,53 @@ function ItemGroup({
         </ul>
       )}
     </Card>
+  );
+}
+
+const reviewItemId = (id: string) => `review-${id}`;
+
+/** What stands between this brief and "Ready to build", each with a jump to the item. */
+function Blockers({ blockers }: { blockers: Blocker[] }) {
+  if (blockers.length === 0) {
+    return (
+      <p className="mt-2 text-sm text-emerald-900" data-testid="blockers">
+        Nothing is blocking: every key decision is confirmed and nothing is vague.
+      </p>
+    );
+  }
+  const missing = blockers.filter((b) => b.kind === "missing").length;
+  const unclear = blockers.length - missing;
+  return (
+    <details className="mt-2 text-sm" data-testid="blockers">
+      <summary className="cursor-pointer font-medium text-slate-900">
+        What stops it being ready ({missing ? `${missing} missing` : ""}
+        {missing && unclear ? ", " : ""}
+        {unclear ? `${unclear} unclear` : ""})
+      </summary>
+      <ul className="mt-2 flex flex-col gap-1">
+        {blockers.map((b) => (
+          <li key={b.itemId} className="flex flex-wrap items-center gap-2">
+            <StatusBadge status={b.kind} />
+            <span className="min-w-0 flex-1 break-words text-slate-900">
+              <strong>{b.label}</strong> <span className="text-slate-700">· {b.hint}</span>
+            </span>
+            <button
+              type="button"
+              className={btn.secondary}
+              aria-label={`Show ${b.kind} item: ${b.label}`}
+              onClick={() => {
+                const el = document.getElementById(reviewItemId(b.itemId));
+                if (!el) return;
+                const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+                el.focus({ preventScroll: true });
+              }}
+            >
+              Show
+            </button>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

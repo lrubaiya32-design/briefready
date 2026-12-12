@@ -350,3 +350,45 @@ test("What changed: after the client's answers, shows what moved and readiness b
   await expect(page.getByTestId("what-changed")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test("first-run guidance, tooltips and readiness blockers with a jump to each", async ({ page }) => {
+  const errors = trackConsole(page);
+  await page.goto("/");
+  await ready(page);
+  const how = page.getByRole("region", { name: "How it works" });
+  for (const step of ["Paste or upload", "Review", "Ask your client", "Ready brief"]) await expect(how).toContainText(step);
+  await expect(page.getByTestId("empty-review")).toContainText("Your review will appear here");
+
+  await analyse(page, "Build a modern website quickly");
+  await expect(page.getByTestId("empty-review")).toHaveCount(0);
+
+  // Tooltips: keyboard focus shows them, Escape hides them; they describe the button.
+  const tipButton = page.getByRole("button", { name: "What does Confirmed mean?" });
+  await tipButton.focus();
+  await page.keyboard.press("Shift+Tab"); // reach it with the keyboard, as a keyboard user would
+  await page.keyboard.press("Tab");
+  await expect(tipButton).toBeFocused();
+  const tip = page.getByRole("tooltip").filter({ hasText: "exact words" });
+  await expect(tip).toBeVisible();
+  await expect(tipButton).toHaveAccessibleDescription(/exact words/);
+  await page.keyboard.press("Escape");
+  await expect(tip).toBeHidden();
+  for (const name of ["What does Unclear mean?", "What does Missing mean?", "How is readiness worked out?"]) {
+    await page.getByRole("button", { name }).click();
+    await expect(page.getByRole("tooltip").filter({ visible: true })).toHaveCount(1);
+  }
+
+  // Readiness explained: each blocker jumps to its item.
+  const blockers = page.getByTestId("blockers");
+  await blockers.getByText("What stops it being ready").click();
+  await expect(blockers).toContainText("Deadline");
+  await expect(blockers).toContainText("“quickly”");
+  await blockers.getByRole("button", { name: "Show missing item: Deadline" }).click();
+  const focused = page.locator(":focus");
+  await expect(focused).toHaveAttribute("data-testid", "review-item");
+  await expect(focused).toContainText("Deadline");
+  await blockers.getByRole("button", { name: "Show unclear item: “quickly”" }).click();
+  await expect(page.locator(":focus")).toContainText('"quickly" is vague');
+  await expect(page.locator(":focus")).toBeInViewport();
+  expect(errors).toEqual([]);
+});
