@@ -172,3 +172,40 @@ test("Try a demo: instant sample results in English, Hindi, Bengali and a screen
   await expect(page.getByTestId("my-briefs").getByTestId("brief-entry")).toHaveCount(1);
   expect(errors).toEqual([]);
 });
+
+test("waiting: real steps, Cancel stops the analysis safely and keeps the open brief", async ({ page }) => {
+  const errors = trackConsole(page);
+  await page.goto("/");
+  await ready(page);
+  await analyse(page, "Build a modern website quickly");
+
+  await page.route("/api/analyse", async (route) => {
+    await new Promise((r) => setTimeout(r, 4000));
+    await route.continue().catch(() => {});
+  });
+  await page.getByLabel("Client request").fill("Need a logo for my tea shop");
+  await page.getByRole("button", { name: "Analyse", exact: true }).click();
+  const progress = page.getByTestId("progress");
+  await expect(progress).toContainText("Reading the request");
+  await expect(progress).toContainText("Checking every quote");
+  await expect(progress).toContainText("Finding gaps");
+  await expect(progress).toContainText("Writing questions");
+  await expect(progress).toContainText("This can take up to a minute");
+  await progress.getByRole("button", { name: "Cancel" }).click();
+
+  await expect(page.getByText("Cancelled. Nothing was changed.")).toBeVisible();
+  await expect(page.getByTestId("progress")).toHaveCount(0);
+  await expect(page.getByTestId("group-unclear")).toContainText('"modern" is vague'); // old brief untouched
+  await expect(page.getByRole("button", { name: "Analyse", exact: true })).toBeEnabled();
+  await page.unroute("/api/analyse");
+
+  // A refresh after a cancel offers no "did not finish".
+  await page.reload();
+  await ready(page);
+  await expect(page.getByText("did not finish")).toHaveCount(0);
+
+  // And the next analysis works, showing its result.
+  await page.getByRole("button", { name: "Analyse", exact: true }).click();
+  await expect(page.getByLabel("Project type")).toHaveValue("design");
+  expect(errors.filter((e) => !e.includes("Failed to load resource"))).toEqual([]);
+});

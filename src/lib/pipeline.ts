@@ -327,12 +327,33 @@ export interface RunOptions {
   projectType?: ProjectType;
   /** The user's own choice of question language (overrides detection). */
   questionLang?: Lang;
+  /** Called as each real step starts, for the progress shown while waiting. */
+  onStep?: (step: PipelineStep) => void;
+  /** Stops before the next AI call when the user cancels or leaves. */
+  signal?: AbortSignal;
+}
+
+/** The steps of one analysis, in order. Two of them call the AI (reading, questions). */
+export const PIPELINE_STEPS = ["reading", "quotes", "gaps", "questions"] as const;
+export type PipelineStep = (typeof PIPELINE_STEPS)[number];
+
+export class PipelineAborted extends Error {
+  constructor() {
+    super("Analysis cancelled");
+    this.name = "PipelineAborted";
+  }
 }
 
 /** Runs steps 1-6. AI reads (extract, write questions); code decides everything else. */
 export async function runPipeline(rawRequest: string, opts: RunOptions): Promise<Analysis> {
   const request = rawRequest.normalize("NFC");
+  const step = (s: PipelineStep) => {
+    if (opts.signal?.aborted) throw new PipelineAborted();
+    opts.onStep?.(s);
+  };
+  step("reading");
   const extracted = await opts.extractor.extract(request);
+  step("quotes");
   const result: ExtractorResult = Array.isArray(extracted) ? { items: extracted } : extracted;
 
   const original = originalPart(request);
@@ -350,6 +371,8 @@ export async function runPipeline(rawRequest: string, opts: RunOptions): Promise
   if (opts.questionLang) settings.questionLang = opts.questionLang;
 
   const core = deriveCore(request, result.items, settings.projectType);
+  step("gaps");
+  step("questions");
   const drafts = core.slots.length
     ? await opts.writer.write(request, core.slots, [...core.unclear, ...core.missing], {
         lang: settings.questionLang,

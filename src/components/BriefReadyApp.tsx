@@ -15,7 +15,7 @@ import {
   upsertBrief,
   type BriefEntry,
 } from "@/lib/briefs";
-import { ApiError, requestAnalysis, type AnalyseOptions } from "@/lib/apiClient";
+import { ApiError, CANCELLED, requestAnalysis, type AnalyseOptions } from "@/lib/apiClient";
 import {
   answersAsText,
   decodeAnswers,
@@ -33,7 +33,7 @@ import {
 import { DEMO_IDS, DEMO_IMAGE, DEMO_LABELS, loadDemo, type DemoId } from "@/lib/demo";
 import { formatBrief, formatChecklist, formatItems, formatQuestions, toMarkdown } from "@/lib/format";
 import { LANG_LABELS, LANGS, type Lang } from "@/lib/lang";
-import { rederive } from "@/lib/pipeline";
+import { rederive, type PipelineStep } from "@/lib/pipeline";
 import { computeReadiness } from "@/lib/readiness";
 import { SAMPLES } from "@/lib/samples";
 import { MAX_INPUT_CHARS, type ReviewItem } from "@/lib/schemas";
@@ -57,12 +57,13 @@ import {
 import { FileUpload, type FileUploadHandle } from "./FileUpload";
 import { HighlightedRequest } from "./HighlightedRequest";
 import { MyBriefs } from "./MyBriefs";
+import { Progress } from "./Progress";
 import { btn, Card, CopyButton, EditableRow, StatusBadge, WarningIcon, type Status } from "./ui";
 
 type What = "analyse" | "reply";
 type Phase =
   | { kind: "idle" }
-  | { kind: "loading"; what: What; startedAt: number }
+  | { kind: "loading"; what: What; startedAt: number; step: PipelineStep | null }
   | { kind: "error"; message: string; detail?: string; retry?: { text: string; what: What } };
 
 /** Where answers for a brief that is not open were found. */
@@ -148,6 +149,9 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
   const [importNote, setImportNote] = useState<string | null>(null);
   const [dataCleared, setDataCleared] = useState(false);
   const inFlight = useRef(false);
+  /** Aborts the running analysis (the Cancel button). */
+  const cancelRef = useRef<AbortController | null>(null);
+  const [cancelled, setCancelled] = useState(false);
   /** True once the page is being left: an aborted request then is not an error. */
   const leaving = useRef(false);
   const resultsHeading = useRef<HTMLHeadingElement>(null);
@@ -255,7 +259,10 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
     }
     inFlight.current = true;
     const startedAt = Date.now();
-    setPhase({ kind: "loading", what, startedAt });
+    setPhase({ kind: "loading", what, startedAt, step: null });
+    setCancelled(false);
+    const cancel = new AbortController();
+    cancelRef.current = cancel;
     saveJson(STORAGE_KEYS.pending, { text, what, startedAt });
     const base = what === "reply" ? ws : null;
     // Analysing again while one of your briefs is open updates that brief (the old result is kept as a version).
@@ -267,7 +274,10 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
         }
       : {};
     try {
-      const analysis = await requestAnalysis(text, opts);
+      const analysis = await requestAnalysis(text, opts, {
+        signal: cancel.signal,
+        onStep: (step) => setPhase((p) => (p.kind === "loading" ? { ...p, step } : p)),
+      });
       archiveCurrent();
       if (base) setWs({ ...replaceAnalysis(base, analysis), sample: null });
       else if (same) setWs(reanalysed(same, analysis));
@@ -282,6 +292,11 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
     } catch (err) {
       // Refresh or close mid-way: keep the pending marker so the next load can offer a re-run.
       if (leaving.current) return;
+      if (err instanceof ApiError && err.code === CANCELLED) {
+        setPhase({ kind: "idle" });
+        setCancelled(true);
+        return;
+      }
       setPhase({
         kind: "error",
         message: err instanceof Error ? err.message : "Something went wrong.",
@@ -289,6 +304,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
         retry: { text, what },
       });
     } finally {
+      cancelRef.current = null;
       inFlight.current = false;
       if (!leaving.current) removeKey(STORAGE_KEYS.pending);
     }
@@ -634,7 +650,19 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
       </section>
 
       <div aria-live="polite" className="print:hidden">
-        {phase.kind === "loading" ? <LoadingNotice startedAt={phase.startedAt} what={phase.what} /> : null}
+        {phase.kind === "loading" ? (
+          <Progress
+            what={phase.what}
+            startedAt={phase.startedAt}
+            step={phase.step}
+            onCancel={() => cancelRef.current?.abort()}
+          />
+        ) : null}
+        {cancelled && phase.kind !== "loading" ? (
+          <Notice tone="ok" onClose={() => setCancelled(false)}>
+            Cancelled. Nothing was changed.
+          </Notice>
+        ) : null}
       </div>
 
       {interrupted && phase.kind !== "loading" ? (
@@ -1196,27 +1224,6 @@ function Notice({
         Dismiss
       </button>
     </div>
-  );
-}
-
-function LoadingNotice({ startedAt, what }: { startedAt: number; what: What }) {
-  const [now, setNow] = useState(startedAt);
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
-  const secs = Math.max(0, Math.floor((now - startedAt) / 1000));
-  return (
-    <p className="flex flex-wrap items-center gap-2 text-sm text-slate-800" role="status">
-      <span
-        aria-hidden="true"
-        className="h-4 w-4 animate-spin rounded-full border-2 border-indigo-700 border-t-transparent"
-      />
-      {what === "reply" ? "Updating the brief" : "Reading the request"}… this can take up to a minute.
-      <span className="text-slate-700" aria-hidden="true">
-        ({secs}s)
-      </span>
-    </p>
   );
 }
 
