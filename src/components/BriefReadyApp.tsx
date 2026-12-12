@@ -7,6 +7,7 @@ import {
   autoTitle,
   BRIEFS_KEY,
   briefTitle,
+  STORAGE_PREFIX,
   clearAllData,
   deleteBrief,
   duplicateBrief,
@@ -114,7 +115,26 @@ export default function BriefReadyApp({ demoMode }: { demoMode: boolean }) {
     () => true,
     () => false,
   );
-  return <App key={hydrated ? "client" : "server"} demoMode={demoMode} restore={hydrated} />;
+  // Remount (so state is read from storage) only when there is something to read.
+  // On a first visit nothing is saved, so the hydrated tree is simply marked ready:
+  // building the whole page a second time made the first load noticeably slower on phones.
+  // Decided once, when hydration finishes; it never changes after that.
+  const remount = useMemo(() => hydrated && hasSomethingToRestore(), [hydrated]);
+  const key = remount ? "client" : "server";
+  return <App key={key} demoMode={demoMode} restore={hydrated} />;
+}
+
+/** Saved BriefReady data in this browser, or answers in the address bar. */
+function hasSomethingToRestore(): boolean {
+  try {
+    if (window.location.hash) return true;
+    for (let i = 0; i < window.localStorage.length; i++) {
+      if (window.localStorage.key(i)?.startsWith(STORAGE_PREFIX)) return true;
+    }
+  } catch {
+    /* storage blocked: nothing to restore */
+  }
+  return false;
 }
 
 function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
@@ -1242,7 +1262,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
             <span aria-hidden="true">·</span>
             <a
               href="https://github.com/lrubaiya32-design/briefready"
-              className="text-indigo-800 underline underline-offset-2 hover:text-indigo-950"
+              className="inline-block py-0.5 text-indigo-800 underline underline-offset-2 hover:text-indigo-950"
               rel="noopener noreferrer"
               target="_blank"
             >
@@ -1251,7 +1271,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
             <span aria-hidden="true">·</span>
             <span>Built with Gemini</span>
             <span aria-hidden="true">·</span>
-            <a href="#about" className="text-indigo-800 underline underline-offset-2 hover:text-indigo-950">
+            <a href="#about" className="inline-block py-0.5 text-indigo-800 underline underline-offset-2 hover:text-indigo-950">
               About and privacy
             </a>
           </p>
