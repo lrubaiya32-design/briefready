@@ -28,3 +28,24 @@ export function removeKey(key: string): void {
     /* ignore */
   }
 }
+
+/** Like loadJson, but also says whether something was stored that could not be read. */
+export function loadJsonChecked<T>(
+  key: string,
+  validate: (v: unknown) => T | null,
+): { value: T | null; corrupt: boolean } {
+  let raw: string | null = null;
+  try {
+    if (typeof window === "undefined") return { value: null, corrupt: false };
+    raw = window.localStorage.getItem(key);
+  } catch {
+    return { value: null, corrupt: false };
+  }
+  if (!raw) return { value: null, corrupt: false };
+  try {
+    const value = validate(JSON.parse(raw));
+    return { value, corrupt: value === null };
+  } catch {
+    return { value: null, corrupt: true };
+  }
+}

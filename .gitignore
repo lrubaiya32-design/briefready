@@ -49,3 +49,11 @@ next-env.d.ts
 
 # local Gemini probe (reads .env.local)
 scripts/test-gemini.mjs
+
+# Round PDFs (submitted separately, not committed)
+/plan-round1.pdf
+/BriefReady-Round2.pdf
+docs/round2/preview/
+
+# Generated PDFs (reports) are not committed
+*.pdf

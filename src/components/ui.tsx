@@ -104,8 +104,12 @@ export function CopyButton({
   label = "Copy",
   what,
   className = btn.secondary,
+  copiedText = "Copied!",
+  failedText = "Copy failed. Select the text and copy it yourself.",
 }: {
   getText: () => string;
+  copiedText?: string;
+  failedText?: string;
   label?: string;
   /** What is being copied, for screen readers (e.g. "questions"). */
   what: string;
@@ -130,7 +134,7 @@ export function CopyButton({
         {label}
       </button>
       <span role="status" aria-live="polite" className="text-xs text-slate-700">
-        {state === "copied" ? "Copied!" : state === "failed" ? "Copy failed. Select the text and copy it yourself." : ""}
+        {state === "copied" ? copiedText : state === "failed" ? failedText : ""}
       </span>
     </span>
   );

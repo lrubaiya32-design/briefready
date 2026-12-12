@@ -1,66 +1,75 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { importAnswers } from "@/lib/answerImport";
+import { ApiError, requestAnalysis, type AnalyseOptions } from "@/lib/apiClient";
+import {
+  answersAsText,
+  decodeAnswers,
+  encodeQuestions,
+  findLinkInText,
+  fragmentParam,
+  LINK_ERROR_MESSAGES,
+  linkSize,
+  newLinkId,
+  questionsAsText,
+  questionsLink,
+  DONT_KNOW_TEXT,
+  type AnswersPayload,
+} from "@/lib/clientLink";
 import { formatBrief, formatChecklist, formatItems, formatQuestions, toMarkdown } from "@/lib/format";
+import { LANG_LABELS, LANGS, type Lang } from "@/lib/lang";
+import { rederive } from "@/lib/pipeline";
 import { computeReadiness } from "@/lib/readiness";
 import { SAMPLES } from "@/lib/samples";
-import { AnalysisSchema, MAX_INPUT_CHARS, type Analysis, type ReviewItem } from "@/lib/schemas";
-import { loadJson, saveJson } from "@/lib/storage";
+import { MAX_INPUT_CHARS, type ReviewItem } from "@/lib/schemas";
+import { loadJson, loadJsonChecked, removeKey, saveJson } from "@/lib/storage";
+import { PROJECT_TYPE_LABELS, PROJECT_TYPES, requiredTopics, type ProjectType } from "@/lib/topics";
 import {
   combineReply,
   MAX_VERSIONS,
+  parsePending,
   parseSaved,
   parseVersions,
+  replaceAnalysis,
   STORAGE_KEYS,
   workspaceFrom,
+  type Pending,
   type Version,
   type Workspace,
 } from "@/lib/workspace";
+import { FileUpload, type FileUploadHandle } from "./FileUpload";
 import { HighlightedRequest } from "./HighlightedRequest";
-import {
-  btn,
-  Card,
-  CopyButton,
-  EditableRow,
-  StatusBadge,
-  WarningIcon,
-  type Status,
-} from "./ui";
+import { btn, Card, CopyButton, EditableRow, StatusBadge, WarningIcon, type Status } from "./ui";
 
-type Phase = { kind: "idle" } | { kind: "loading"; what: "analyse" | "reply" } | { kind: "error"; message: string };
+type What = "analyse" | "reply";
+type Phase =
+  | { kind: "idle" }
+  | { kind: "loading"; what: What; startedAt: number }
+  | { kind: "error"; message: string; detail?: string; retry?: { text: string; what: What } };
 
-async function requestAnalysis(text: string): Promise<Analysis> {
-  let res: Response;
-  try {
-    res = await fetch("/api/analyse", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
-    });
-  } catch {
-    throw new Error("Could not reach the server. Check your connection and try again.");
-  }
-  let data: unknown = null;
-  try {
-    data = await res.json();
-  } catch {
-    /* handled below */
-  }
-  if (!res.ok) {
-    const err =
-      data && typeof data === "object" && "error" in data
-        ? (data as { error?: { message?: string; detail?: string } }).error
-        : undefined;
-    const msg = err?.message || "Something went wrong. Please try again.";
-    throw new Error(err?.detail ? `${msg} (Details: ${err.detail})` : msg);
-  }
-  const parsed = AnalysisSchema.safeParse(data);
-  if (!parsed.success) throw new Error("The server sent an answer we could not read. Please try again.");
-  return parsed.data;
-}
+type Incoming = { kind: "answers"; payload: AnswersPayload } | { kind: "error"; message: string } | null;
 
 function newId(prefix: string) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+/** Answers from a "#a=..." link in the address bar, if any. */
+function incomingFromHash(): Incoming {
+  if (typeof window === "undefined") return null;
+  const a = fragmentParam(window.location.hash, "a");
+  if (a === null) return null;
+  const r = decodeAnswers(a);
+  return r.ok
+    ? { kind: "answers", payload: r.data }
+    : { kind: "error", message: LINK_ERROR_MESSAGES[r.error] };
+}
+
+/** Remove the answers from the address bar so a refresh or Back does not offer them again. */
+function clearHash() {
+  if (window.location.hash) {
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+  }
 }
 
 const noopSubscribe = () => () => {};
@@ -81,15 +90,31 @@ export default function BriefReadyApp({ demoMode }: { demoMode: boolean }) {
 }
 
 function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
-  const [saved] = useState(() => (restore ? loadJson(STORAGE_KEYS.current, parseSaved) : null));
-  const [input, setInput] = useState(() => saved?.input ?? "");
-  const [ws, setWs] = useState<Workspace | null>(() => saved?.workspace ?? null);
-  const [versions, setVersions] = useState<Version[]>(() =>
-    restore ? (loadJson(STORAGE_KEYS.versions, parseVersions) ?? []) : [],
+  const [saved] = useState(() =>
+    restore ? loadJsonChecked(STORAGE_KEYS.current, parseSaved) : { value: null, corrupt: false },
+  );
+  const [savedVersions] = useState(() =>
+    restore ? loadJsonChecked(STORAGE_KEYS.versions, parseVersions) : { value: null, corrupt: false },
+  );
+  const [input, setInput] = useState(() => saved.value?.input ?? "");
+  const [ws, setWs] = useState<Workspace | null>(() => saved.value?.workspace ?? null);
+  const [versions, setVersions] = useState<Version[]>(() => savedVersions.value ?? []);
+  const [storageReset, setStorageReset] = useState(() => saved.corrupt || savedVersions.corrupt);
+  const [interrupted, setInterrupted] = useState<Pending | null>(() =>
+    restore ? loadJson(STORAGE_KEYS.pending, parsePending) : null,
   );
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [reply, setReply] = useState("");
+  const [replyError, setReplyError] = useState<string | null>(null);
+  const [incoming, setIncoming] = useState<Incoming>(() => (restore ? incomingFromHash() : null));
+  const [importNote, setImportNote] = useState<string | null>(null);
+  const inFlight = useRef(false);
+  /** True once the page is being left: an aborted request then is not an error. */
+  const leaving = useRef(false);
   const resultsHeading = useRef<HTMLHeadingElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const incomingRef = useRef<HTMLHeadingElement>(null);
+  const fileUpload = useRef<FileUploadHandle>(null);
   const inputId = useId();
   const counterId = useId();
   const privacyId = useId();
@@ -105,6 +130,34 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
     saveJson(STORAGE_KEYS.versions, versions);
   }, [versions, restore]);
 
+  useEffect(() => {
+    const onLeave = () => {
+      leaving.current = true;
+    };
+    window.addEventListener("pagehide", onLeave);
+    window.addEventListener("beforeunload", onLeave);
+    return () => {
+      window.removeEventListener("pagehide", onLeave);
+      window.removeEventListener("beforeunload", onLeave);
+    };
+  }, []);
+
+  /* ---- answer links: "#a=..." on load and when the hash changes ---- */
+  useEffect(() => {
+    if (!restore) return;
+    clearHash();
+    if (window.location.hash === "" && incomingRef.current) incomingRef.current.focus();
+    const onHash = () => {
+      const next = incomingFromHash();
+      if (!next) return;
+      setIncoming(next);
+      clearHash();
+      requestAnimationFrame(() => incomingRef.current?.focus());
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, [restore]);
+
   const tooLong = input.length > MAX_INPUT_CHARS;
   const loading = phase.kind === "loading";
 
@@ -116,7 +169,10 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
     );
   }
 
-  async function analyse(text: string, what: "analyse" | "reply") {
+  async function analyse(text: string, what: What) {
+    // One request at a time, even on a double click.
+    if (inFlight.current) return;
+    setInterrupted(null);
     if (!text.trim()) {
       setPhase({ kind: "error", message: "Please paste a project request first." });
       return;
@@ -128,17 +184,110 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
       });
       return;
     }
-    setPhase({ kind: "loading", what });
+    inFlight.current = true;
+    const startedAt = Date.now();
+    setPhase({ kind: "loading", what, startedAt });
+    saveJson(STORAGE_KEYS.pending, { text, what, startedAt });
+    const base = what === "reply" ? ws : null;
+    const opts: AnalyseOptions = base
+      ? {
+          projectType: base.analysis.typeSource === "user" ? base.analysis.projectType : undefined,
+          questionLang: base.analysis.questionLang,
+        }
+      : {};
     try {
-      const analysis = await requestAnalysis(text);
+      const analysis = await requestAnalysis(text, opts);
       archiveCurrent();
-      setWs(workspaceFrom(analysis));
+      setWs(base ? replaceAnalysis(base, analysis) : workspaceFrom(analysis));
       setPhase({ kind: "idle" });
+      setImportNote(null);
       if (what === "reply") setReply("");
       requestAnimationFrame(() => resultsHeading.current?.focus());
     } catch (err) {
-      setPhase({ kind: "error", message: err instanceof Error ? err.message : "Something went wrong." });
+      // Refresh or close mid-way: keep the pending marker so the next load can offer a re-run.
+      if (leaving.current) return;
+      setPhase({
+        kind: "error",
+        message: err instanceof Error ? err.message : "Something went wrong.",
+        detail: err instanceof ApiError ? err.detail : undefined,
+        retry: { text, what },
+      });
+    } finally {
+      inFlight.current = false;
+      if (!leaving.current) removeKey(STORAGE_KEYS.pending);
     }
+  }
+
+  function startNew() {
+    archiveCurrent();
+    setWs(null);
+    setInput("");
+    setReply("");
+    setImportNote(null);
+    setPhase({ kind: "idle" });
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }
+
+  /* ---- code-only re-checks (no AI call) ---- */
+  function changeType(type: ProjectType) {
+    if (!ws || type === ws.analysis.projectType) return;
+    archiveCurrent();
+    setWs(replaceAnalysis(ws, rederive(ws.analysis, { projectType: type }, ws.questions)));
+  }
+  function changeQuestionLang(lang: Lang) {
+    if (!ws || lang === ws.analysis.questionLang) return;
+    setWs(replaceAnalysis(ws, rederive(ws.analysis, { questionLang: lang }, ws.questions)));
+  }
+
+  /* ---- client answers ---- */
+  function applyAnswers(target: Workspace, payload: AnswersPayload, fromVersion?: string) {
+    const r = importAnswers(target.analysis, payload, target.importedAnswerIds, target.questions);
+    if (r.alreadyImported) {
+      if (fromVersion) {
+        archiveCurrent();
+        setWs(target);
+        setVersions((list) => list.filter((x) => x.id !== fromVersion));
+      }
+      setImportNote("These answers were already added to this brief. Nothing changed.");
+    } else {
+      if (ws) archiveCurrent();
+      if (fromVersion) setVersions((list) => list.filter((x) => x.id !== fromVersion));
+      const next =
+        r.added > 0
+          ? { ...replaceAnalysis(target, r.analysis), importedAnswerIds: [...target.importedAnswerIds, r.key] }
+          : { ...target, importedAnswerIds: [...target.importedAnswerIds, r.key] };
+      setWs(next);
+      const parts = [
+        r.added === 1 ? "Added 1 answer to Confirmed." : `Added ${r.added} answers to Confirmed.`,
+        r.duplicates ? `${r.duplicates} already in the brief.` : "",
+        r.dontKnow ? `${r.dontKnow} marked “${DONT_KNOW_TEXT}”: still open.` : "",
+        r.notConfirmed
+          ? `${r.notConfirmed} too vague to confirm (for example “soon”): still open, ask again.`
+          : "",
+      ];
+      setImportNote(parts.filter(Boolean).join(" "));
+    }
+    setIncoming(null);
+    requestAnimationFrame(() => resultsHeading.current?.focus());
+  }
+
+  function submitReply() {
+    setReplyError(null);
+    const link = findLinkInText(reply);
+    if (link.kind === "questions") {
+      setReplyError(
+        "That is the questions link you sent to your client. Paste the link they sent back to you instead.",
+      );
+      return;
+    }
+    if (link.kind === "answers") {
+      const r = decodeAnswers(link.encoded);
+      setIncoming(r.ok ? { kind: "answers", payload: r.data } : { kind: "error", message: LINK_ERROR_MESSAGES[r.error] });
+      setReply("");
+      requestAnimationFrame(() => incomingRef.current?.focus());
+      return;
+    }
+    if (ws) void analyse(combineReply(ws.analysis.request, reply), "reply");
   }
 
   /* ---- edit helpers ---- */
@@ -146,9 +295,11 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
     setWs((w) => (w ? { ...w, [key]: fn(w[key]) } : w));
   }
 
+  const replyHasLink = findLinkInText(reply).kind !== "none";
   const replyCombined = ws ? combineReply(ws.analysis.request, reply) : "";
-  const replyTooLong = replyCombined.length > MAX_INPUT_CHARS;
-  const readiness = ws ? computeReadiness(ws.missing.length, ws.unclear.length) : null;
+  const replyTooLong = !replyHasLink && replyCombined.length > MAX_INPUT_CHARS;
+  const type = ws?.analysis.projectType ?? "website";
+  const readiness = ws ? computeReadiness(ws.missing.length, ws.unclear.length, requiredTopics(type).length) : null;
 
   function exportMarkdown() {
     if (!ws) return;
@@ -178,13 +329,23 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6 sm:py-8">
-      <header className="flex flex-col gap-1 print:hidden">
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900">BriefReady</h1>
-        <p className="text-base text-slate-700">
-          Paste a vague project request. Get a clear brief: what is confirmed, what is unclear, what is
-          missing, and the questions to ask your client.
-        </p>
+    <div
+      className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6 sm:py-8"
+      data-ready={restore ? "true" : "false"}
+    >
+      <header className="flex flex-wrap items-start justify-between gap-3 print:hidden">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900">BriefReady</h1>
+          <p className="text-base text-slate-700">
+            Paste a vague project request. Get a clear brief: what is confirmed, what is unclear, what is
+            missing, and the questions to ask your client.
+          </p>
+        </div>
+        {ws ? (
+          <button type="button" className={btn.secondary} onClick={startNew} disabled={loading}>
+            Start a new brief
+          </button>
+        ) : null}
       </header>
 
       {demoMode ? (
@@ -194,22 +355,29 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
         >
           <span aria-hidden="true">ℹ</span>
           <span>
-            <strong>Demo mode: no AI key set.</strong> Requests are read by built-in rules instead of Gemini.
+            <strong>Demo mode: no AI key set.</strong> Requests are read by simple built-in rules, so results are
+            less complete, and screenshots and PDFs cannot be read.
           </span>
         </div>
       ) : null}
+
+      {storageReset ? (
+        <Notice tone="warn" onClose={() => setStorageReset(false)}>
+          Saved work in this browser could not be read, so BriefReady started fresh.
+        </Notice>
+      ) : null}
+
+      {!ws ? <HowItWorks /> : null}
 
       {/* ---------------- Input ---------------- */}
       <section aria-labelledby={`${inputId}-h`} className="flex flex-col gap-3 print:hidden">
         <h2 id={`${inputId}-h`} className="sr-only">
           Paste a request
         </h2>
-        <p
-          id={privacyId}
-          className="rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-800"
-        >
+        <p id={privacyId} className="rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-800">
           <strong>Privacy:</strong> Your text is sent to the Google Gemini API to be read. Nothing is stored on our
-          servers.
+          servers. Uploaded files are sent to Gemini only to read their text, then discarded. Answer links carry the
+          questions and answers inside the link itself.
         </p>
 
         <div className="flex flex-col gap-1">
@@ -217,11 +385,21 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
             Client request
           </label>
           <textarea
+            ref={inputRef}
             id={inputId}
             value={input}
             onChange={(e) => setInput(e.target.value)}
+            onPaste={(e) => {
+              const file = Array.from(e.clipboardData?.files ?? []).find((f) => f.type.startsWith("image/"));
+              if (file) {
+                e.preventDefault();
+                fileUpload.current?.read(file);
+              }
+            }}
             rows={7}
-            placeholder='e.g. "Build a modern website quickly"'
+            // Read-only for the moment before the page is ready, so nothing typed is lost.
+            readOnly={!restore}
+            placeholder='e.g. "Build a modern website quickly". English, Hindi, Bengali or Hinglish.'
             aria-describedby={`${privacyId} ${counterId}`}
             aria-invalid={tooLong}
             className="w-full rounded-lg border border-slate-400 bg-white p-3 text-base text-slate-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-indigo-700"
@@ -234,12 +412,21 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
           </p>
         </div>
 
+        <FileUpload
+          ref={fileUpload}
+          disabled={loading || !restore}
+          onUse={(text) => {
+            setInput(text);
+            void analyse(text, "analyse");
+          }}
+        />
+
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             className={btn.primary}
             onClick={() => analyse(input, "analyse")}
-            disabled={loading || tooLong || !input.trim()}
+            disabled={!restore || loading || tooLong || !input.trim()}
           >
             {phase.kind === "loading" && phase.what === "analyse" ? "Analysing…" : "Analyse"}
           </button>
@@ -250,7 +437,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
               type="button"
               className={btn.secondary}
               onClick={() => setInput(s.text)}
-              disabled={loading}
+              disabled={loading || !restore}
             >
               {s.label}
             </button>
@@ -259,39 +446,101 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
       </section>
 
       <div aria-live="polite" className="print:hidden">
-        {phase.kind === "loading" ? (
-          <p className="flex items-center gap-2 text-sm text-slate-800" role="status">
-            <span
-              aria-hidden="true"
-              className="h-4 w-4 animate-spin rounded-full border-2 border-indigo-700 border-t-transparent"
-            />
-            Reading the request… this usually takes 10–30 seconds, sometimes up to a minute.
-          </p>
-        ) : null}
+        {phase.kind === "loading" ? <LoadingNotice startedAt={phase.startedAt} what={phase.what} /> : null}
       </div>
+
+      {interrupted && phase.kind !== "loading" ? (
+        <Notice tone="warn" onClose={() => setInterrupted(null)}>
+          <span>
+            Your last {interrupted.what === "reply" ? "update" : "analysis"} did not finish (the page was refreshed
+            or closed).{" "}
+          </span>
+          <button
+            type="button"
+            className={`${btn.secondary} ml-1`}
+            onClick={() => analyse(interrupted.text, interrupted.what)}
+          >
+            Run it again
+          </button>
+        </Notice>
+      ) : null}
+
       {phase.kind === "error" ? (
         <div
           role="alert"
           className="flex items-start gap-2 rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-900"
         >
           <WarningIcon className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>
-            <strong>Error:</strong> {phase.message}
-          </span>
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <span>
+              <strong>Error:</strong> {phase.message}
+            </span>
+            {phase.detail ? (
+              <details>
+                <summary className="cursor-pointer">Details</summary>
+                <span className="break-words">{phase.detail}</span>
+              </details>
+            ) : null}
+            {phase.retry ? (
+              <div>
+                <button
+                  type="button"
+                  className={btn.secondary}
+                  onClick={() => phase.retry && analyse(phase.retry.text, phase.retry.what)}
+                >
+                  Try again
+                </button>
+              </div>
+            ) : null}
+          </div>
         </div>
+      ) : null}
+
+      {/* ---------------- Answers from a client link ---------------- */}
+      {incoming ? (
+        <section
+          aria-labelledby={`${replyId}-in`}
+          className="flex flex-col gap-3 rounded-xl border-2 border-indigo-300 bg-white p-4 shadow-sm print:hidden"
+          data-testid="incoming-answers"
+        >
+          <h2 id={`${replyId}-in`} ref={incomingRef} tabIndex={-1} className="text-lg font-semibold focus:outline-none">
+            {incoming.kind === "answers" ? "Your client sent answers" : "This answer link could not be opened"}
+          </h2>
+          {incoming.kind === "error" ? (
+            <>
+              <p role="alert" className="text-sm text-rose-900">
+                {incoming.message}
+              </p>
+              <div>
+                <button type="button" className={btn.secondary} onClick={() => setIncoming(null)}>
+                  Close
+                </button>
+              </div>
+            </>
+          ) : (
+            <IncomingAnswers
+              payload={incoming.payload}
+              ws={ws}
+              versions={versions}
+              onImport={applyAnswers}
+              onClose={() => setIncoming(null)}
+            />
+          )}
+        </section>
       ) : null}
 
       {/* ---------------- Results ---------------- */}
       {ws ? (
         <div className="flex flex-col gap-5" data-testid="results">
           <div className="flex flex-col gap-3">
-            <h2
-              ref={resultsHeading}
-              tabIndex={-1}
-              className="text-2xl font-bold text-slate-900 focus:outline-none"
-            >
+            <h2 ref={resultsHeading} tabIndex={-1} className="text-2xl font-bold text-slate-900 focus:outline-none">
               Review
             </h2>
+            {importNote ? (
+              <Notice tone="ok" onClose={() => setImportNote(null)}>
+                <span data-testid="import-note">{importNote}</span>
+              </Notice>
+            ) : null}
             <p
               role="note"
               className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950"
@@ -305,6 +554,9 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
                 because the quote could not be found in the request (or said nothing concrete).
               </p>
             ) : null}
+
+            <Settings ws={ws} onType={changeType} onLang={changeQuestionLang} disabled={loading} />
+
             {readiness ? (
               <div className="rounded-md border border-slate-200 bg-white p-3" data-testid="readiness">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -330,10 +582,12 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
 
           <div className="grid gap-5 lg:grid-cols-2">
             <Card title="Original request" headingLevel={3} description="Quoted phrases are highlighted.">
-              <HighlightedRequest
-                request={ws.analysis.request}
-                items={[...ws.analysis.confirmed, ...ws.analysis.unclear]}
-              />
+              <div lang={ws.analysis.language}>
+                <HighlightedRequest
+                  request={ws.analysis.request}
+                  items={[...ws.analysis.confirmed, ...ws.analysis.unclear]}
+                />
+              </div>
             </Card>
 
             <div className="flex flex-col gap-4">
@@ -356,7 +610,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
               <ItemGroup
                 status="missing"
                 title="Missing"
-                description="Key decisions the request never mentions."
+                description={`Key decisions for a ${PROJECT_TYPE_LABELS[type].toLowerCase()} job that the request never mentions.`}
                 empty="Every key decision is covered."
                 items={ws.missing}
                 onChange={(fn) => updateItems("missing", fn)}
@@ -381,7 +635,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
             {ws.questions.length === 0 ? (
               <p className="text-sm text-slate-700">No questions: nothing is unclear or missing.</p>
             ) : (
-              <ol className="flex flex-col gap-2" data-testid="questions">
+              <ol className="flex flex-col gap-2" data-testid="questions" lang={ws.analysis.questionLang}>
                 {ws.questions.map((q, i) => (
                   <li key={q.id} className="flex gap-2 rounded-md border border-slate-200 p-2">
                     <span className="w-6 shrink-0 text-sm font-semibold text-slate-700" aria-hidden="true">
@@ -425,6 +679,10 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
               + Add question
             </button>
           </Card>
+
+          <div className="print:hidden">
+            <ClientLinkPanel ws={ws} setWs={setWs} />
+          </div>
 
           <div className="grid gap-5 lg:grid-cols-2">
             {/* Brief */}
@@ -524,7 +782,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
           </div>
 
           {/* Export */}
-          <Card title="Export" description="Download the brief, checklist and questions." >
+          <Card title="Export" description="Download the brief, checklist and questions.">
             <div className="flex flex-wrap gap-2">
               <button type="button" className={btn.secondary} onClick={exportMarkdown}>
                 Download Markdown
@@ -539,34 +797,44 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
           <div className="print:hidden">
             <Card
               title="Client replied?"
-              description="Paste their answers. The brief is rebuilt from the original request plus the reply. The previous version is kept below."
+              description="Paste the answer link your client sent back, or paste their reply as text. The previous version is kept below."
             >
               <div className="flex flex-col gap-2">
                 <label htmlFor={replyId} className="text-sm font-semibold text-slate-900">
-                  Client&apos;s reply
+                  Import client answers
                 </label>
                 <textarea
                   id={replyId}
                   value={reply}
-                  onChange={(e) => setReply(e.target.value)}
+                  onChange={(e) => {
+                    setReply(e.target.value);
+                    setReplyError(null);
+                  }}
                   rows={4}
-                  aria-invalid={replyTooLong}
+                  placeholder="Paste their answer link, or their reply in any language"
+                  aria-invalid={replyTooLong || !!replyError}
                   aria-describedby={`${replyId}-count`}
-                  className="w-full rounded-lg border border-slate-400 bg-white p-3 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-indigo-700"
+                  className="w-full rounded-lg border border-slate-400 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-indigo-700"
                 />
                 <p
                   id={`${replyId}-count`}
                   className={`text-xs ${replyTooLong ? "font-semibold text-rose-800" : "text-slate-700"}`}
                 >
-                  Request + reply: {replyCombined.length} / {MAX_INPUT_CHARS} characters
-                  {replyTooLong ? " (too long)" : ""}
+                  {replyHasLink
+                    ? "Answer link found: the answers will be added without calling the AI."
+                    : `Request + reply: ${replyCombined.length} / ${MAX_INPUT_CHARS} characters${replyTooLong ? " (too long)" : ""}`}
                 </p>
+                {replyError ? (
+                  <p role="alert" className="text-sm text-rose-900">
+                    {replyError}
+                  </p>
+                ) : null}
                 <div>
                   <button
                     type="button"
                     className={btn.primary}
                     disabled={loading || !reply.trim() || replyTooLong}
-                    onClick={() => analyse(replyCombined, "reply")}
+                    onClick={submitReply}
                   >
                     {phase.kind === "loading" && phase.what === "reply" ? "Updating…" : "Update brief"}
                   </button>
@@ -582,13 +850,17 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
           <Card title="Previous versions" description="Saved in this browser only.">
             <ul className="flex flex-col gap-2">
               {versions.map((v) => {
-                const r = computeReadiness(v.workspace.missing.length, v.workspace.unclear.length);
+                const r = computeReadiness(
+                  v.workspace.missing.length,
+                  v.workspace.unclear.length,
+                  requiredTopics(v.workspace.analysis.projectType).length,
+                );
                 return (
                   <li
                     key={v.id}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 p-2 text-sm"
                   >
-                    <span className="min-w-0 flex-1 text-slate-800">
+                    <span className="min-w-0 flex-1 break-words text-slate-800">
                       <span className="font-medium">{new Date(v.createdAt).toLocaleString()}</span> · {r.label} ·{" "}
                       <span className="text-slate-700">
                         “{v.workspace.analysis.request.slice(0, 60)}
@@ -626,8 +898,365 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
 
       <footer className="mt-4 border-t border-slate-200 pt-4 text-xs text-slate-700 print:hidden">
         BriefReady never treats a guess as a fact: anything the client did not say is marked Unclear or Missing.
-        Saved data stays in this browser (localStorage).
+        Your briefs are saved only in this browser.
       </footer>
+    </div>
+  );
+}
+
+/* ---------------- Small pieces ---------------- */
+
+function HowItWorks() {
+  const steps = [
+    ["Paste or upload", "the client's message: an email, a chat, a screenshot or a PDF. English, Hindi or Bengali."],
+    ["Check the review", "what is confirmed (with the client's exact words), what is unclear and what is missing."],
+    ["Send the questions", "copy them or send an answer link. When the client replies, the brief updates."],
+  ];
+  return (
+    <section aria-labelledby="how-h" className="rounded-xl border border-slate-200 bg-white p-4 print:hidden">
+      <h2 id="how-h" className="text-base font-semibold text-slate-900">
+        How it works
+      </h2>
+      <ol className="mt-2 grid gap-3 sm:grid-cols-3">
+        {steps.map(([title, text], i) => (
+          <li key={title} className="flex gap-3">
+            <span
+              aria-hidden="true"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-700 text-sm font-bold text-white"
+            >
+              {i + 1}
+            </span>
+            <p className="text-sm text-slate-800">
+              <span className="sr-only">Step {i + 1}: </span>
+              <strong>{title}</strong> {text}
+            </p>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Notice({
+  tone,
+  children,
+  onClose,
+}: {
+  tone: "warn" | "ok";
+  children: React.ReactNode;
+  onClose: () => void;
+}) {
+  const cls =
+    tone === "warn"
+      ? "border-amber-300 bg-amber-50 text-amber-950"
+      : "border-emerald-300 bg-emerald-50 text-emerald-950";
+  return (
+    <div role="status" className={`flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm ${cls} print:hidden`}>
+      <span className="font-semibold">{tone === "warn" ? "Note:" : "Done:"}</span>
+      <div className="min-w-0 flex-1">{children}</div>
+      <button type="button" className={btn.small} onClick={onClose}>
+        Dismiss
+      </button>
+    </div>
+  );
+}
+
+function LoadingNotice({ startedAt, what }: { startedAt: number; what: What }) {
+  const [now, setNow] = useState(startedAt);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const secs = Math.max(0, Math.floor((now - startedAt) / 1000));
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-sm text-slate-800" role="status">
+      <span
+        aria-hidden="true"
+        className="h-4 w-4 animate-spin rounded-full border-2 border-indigo-700 border-t-transparent"
+      />
+      {what === "reply" ? "Updating the brief" : "Reading the request"}… this can take up to a minute.
+      <span className="text-slate-700" aria-hidden="true">
+        ({secs}s)
+      </span>
+    </p>
+  );
+}
+
+const SOURCE_TEXT: Record<Workspace["analysis"]["typeSource"], string> = {
+  keywords: "Detected from the words",
+  ai: "The AI's guess (no clear words in the request)",
+  default: "No clear signs in the request",
+  user: "Chosen by you",
+};
+
+function Settings({
+  ws,
+  onType,
+  onLang,
+  disabled,
+}: {
+  ws: Workspace;
+  onType: (t: ProjectType) => void;
+  onLang: (l: Lang) => void;
+  disabled: boolean;
+}) {
+  const typeId = useId();
+  const a = ws.analysis;
+  return (
+    <div className="flex flex-col gap-3 rounded-md border border-slate-200 bg-white p-3 sm:flex-row sm:items-start sm:gap-6 print:hidden">
+      <div className="flex flex-col gap-1">
+        <label htmlFor={typeId} className="text-sm font-semibold text-slate-900">
+          Project type
+        </label>
+        <select
+          id={typeId}
+          value={a.projectType}
+          disabled={disabled}
+          onChange={(e) => onType(e.target.value as ProjectType)}
+          aria-describedby={`${typeId}-src`}
+          className="min-h-10 rounded-md border border-slate-400 bg-white px-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-indigo-700"
+        >
+          {PROJECT_TYPES.map((t) => (
+            <option key={t} value={t}>
+              {PROJECT_TYPE_LABELS[t]}
+            </option>
+          ))}
+        </select>
+        <p id={`${typeId}-src`} className="text-xs text-slate-700" data-testid="type-source">
+          {SOURCE_TEXT[a.typeSource]}
+          {a.typeSource === "keywords" && a.typeKeywords.length
+            ? `: ${a.typeKeywords.slice(0, 4).map((k) => `“${k}”`).join(", ")}`
+            : ""}
+          . Changing it re-checks the key decisions at once.
+        </p>
+      </div>
+      <fieldset className="flex flex-col gap-1">
+        <legend className="text-sm font-semibold text-slate-900">Questions written in</legend>
+        <div className="flex flex-wrap gap-2">
+          {LANGS.map((l) => (
+            <label
+              key={l}
+              className={`inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm ${
+                a.questionLang === l ? "border-indigo-700 bg-indigo-50 font-semibold text-indigo-950" : "border-slate-300 bg-white text-slate-800"
+              }`}
+            >
+              <input
+                type="radio"
+                name={`${typeId}-lang`}
+                value={l}
+                checked={a.questionLang === l}
+                disabled={disabled}
+                onChange={() => onLang(l)}
+                className="accent-indigo-700"
+              />
+              <span lang={l}>{LANG_LABELS[l]}</span>
+            </label>
+          ))}
+        </div>
+        <p className="text-xs text-slate-700">
+          Request language: {LANG_LABELS[a.language]}. Your edits to questions are replaced when you switch.
+        </p>
+      </fieldset>
+    </div>
+  );
+}
+
+function defaultTitle(ws: Workspace): string {
+  const deliverable = ws.brief.find((f) => f.topic === "deliverable" && f.confirmed)?.value;
+  if (deliverable) return deliverable;
+  const first = ws.analysis.request.split("\n").find((l) => l.trim()) ?? "";
+  return first.trim().slice(0, 60);
+}
+
+function ClientLinkPanel({
+  ws,
+  setWs,
+}: {
+  ws: Workspace;
+  setWs: React.Dispatch<React.SetStateAction<Workspace | null>>;
+}) {
+  const titleId = useId();
+  const linkId = useId();
+  const cl = ws.clientLink;
+  const title = cl?.title ?? defaultTitle(ws);
+  const lang = ws.analysis.questionLang;
+  const link =
+    cl && ws.questions.length
+      ? questionsLink(
+          window.location.origin,
+          encodeQuestions({
+            id: cl.id,
+            title: cl.title,
+            lang,
+            questions: ws.questions.map((q) => ({ id: q.id, topic: q.topic, text: q.text })),
+          }),
+        )
+      : "";
+  const size = link ? linkSize(link) : "ok";
+
+  return (
+    <Card
+      id="client-link"
+      title="Send questions to your client"
+      description="Make a link your client can open on any phone. They answer in a simple page and send you a link back. Nothing is stored on a server: the questions travel inside the link."
+    >
+      {ws.questions.length === 0 ? (
+        <p className="text-sm text-slate-700">There are no questions to send.</p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1">
+            <label htmlFor={titleId} className="text-sm font-semibold text-slate-900">
+              Project name shown to the client
+            </label>
+            <input
+              id={titleId}
+              value={title}
+              maxLength={120}
+              onChange={(e) =>
+                setWs((w) =>
+                  w
+                    ? {
+                        ...w,
+                        clientLink: {
+                          id: w.clientLink?.id ?? newLinkId(),
+                          createdAt: w.clientLink?.createdAt ?? new Date().toISOString(),
+                          title: e.target.value,
+                        },
+                      }
+                    : w,
+                )
+              }
+              className="min-h-10 w-full rounded-md border border-slate-400 bg-white px-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-indigo-700 sm:max-w-md"
+            />
+          </div>
+          {!cl ? (
+            <div>
+              <button
+                type="button"
+                className={btn.primary}
+                onClick={() =>
+                  setWs((w) =>
+                    w ? { ...w, clientLink: { id: newLinkId(), createdAt: new Date().toISOString(), title } } : w,
+                  )
+                }
+              >
+                Make answer link
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2" data-testid="client-link">
+              {size === "too_long" ? (
+                <p role="alert" className="text-sm text-rose-900">
+                  The questions are too long to fit in a link. Copy them as text and send that instead.
+                </p>
+              ) : (
+                <>
+                  <label htmlFor={linkId} className="text-sm font-semibold text-slate-900">
+                    Answer link for your client
+                  </label>
+                  <input
+                    id={linkId}
+                    readOnly
+                    value={link}
+                    onFocus={(e) => e.currentTarget.select()}
+                    className="w-full rounded-md border border-slate-400 bg-slate-50 p-2 text-xs text-slate-900"
+                  />
+                  {size === "long" ? (
+                    <p className="text-sm text-amber-950">
+                      <strong>Long link:</strong> some apps cut long links. If your client cannot open it, send the
+                      questions as text instead.
+                    </p>
+                  ) : null}
+                </>
+              )}
+              <div className="flex flex-wrap gap-2">
+                {size !== "too_long" ? (
+                  <CopyButton label="Copy link" what="for the client" className={btn.primary} getText={() => link} />
+                ) : null}
+                <CopyButton
+                  label="Copy questions as text"
+                  what=""
+                  getText={() => questionsAsText(title, ws.questions)}
+                />
+              </div>
+              <p className="text-xs text-slate-700">
+                The link always holds the questions as they are now: if you edit them, copy it again.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function IncomingAnswers({
+  payload,
+  ws,
+  versions,
+  onImport,
+  onClose,
+}: {
+  payload: AnswersPayload;
+  ws: Workspace | null;
+  versions: Version[];
+  onImport: (target: Workspace, payload: AnswersPayload, fromVersion?: string) => void;
+  onClose: () => void;
+}) {
+  const matchesCurrent = ws?.clientLink?.id === payload.id;
+  const older = matchesCurrent ? undefined : versions.find((v) => v.workspace.clientLink?.id === payload.id);
+  const answered = payload.answers.filter((a) => a.answer !== null).length;
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-sm text-slate-800">
+        {payload.title ? (
+          <>
+            For <strong>{payload.title}</strong>.{" "}
+          </>
+        ) : null}
+        {answered} of {payload.answers.length} questions answered.
+      </p>
+      <ul className="flex flex-col gap-1 text-sm" lang={payload.lang}>
+        {payload.answers.map((a) => (
+          <li key={a.id} className="rounded-md border border-slate-200 p-2">
+            <span className="block text-slate-700">{a.question}</span>
+            <span className={a.answer ? "font-medium text-slate-900" : "text-slate-700 italic"}>
+              {a.answer ?? DONT_KNOW_TEXT}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {!ws && !older ? (
+        <p className="text-sm text-amber-950">
+          There is no brief open in this browser. Open this link in the browser where you made the brief, or copy
+          the answers as text.
+        </p>
+      ) : !matchesCurrent && older ? (
+        <p className="text-sm text-slate-800">These answers belong to an earlier brief saved in this browser.</p>
+      ) : !matchesCurrent ? (
+        <p className="text-sm text-amber-950">
+          These answers were made for a different brief than the one open now. Check before adding them.
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        {matchesCurrent && ws ? (
+          <button type="button" className={btn.primary} onClick={() => onImport(ws, payload)}>
+            Add answers to the brief
+          </button>
+        ) : older ? (
+          <button type="button" className={btn.primary} onClick={() => onImport(older.workspace, payload, older.id)}>
+            Open that brief and add the answers
+          </button>
+        ) : ws ? (
+          <button type="button" className={btn.secondary} onClick={() => onImport(ws, payload)}>
+            Add to the open brief anyway
+          </button>
+        ) : null}
+        <CopyButton label="Copy answers as text" what="" getText={() => answersAsText(payload)} />
+        <button type="button" className={btn.secondary} onClick={onClose}>
+          Close
+        </button>
+      </div>
     </div>
   );
 }
@@ -673,7 +1302,7 @@ function ItemGroup({
                 itemLabel={`${title.toLowerCase()} item ${i + 1}`}
                 after={
                   item.quote ? (
-                    <p className="mt-1 text-xs text-slate-700">
+                    <p className="mt-1 text-xs break-words text-slate-700">
                       Quote: <q className="font-medium text-slate-900">{item.quote}</q>
                     </p>
                   ) : null
