@@ -34,6 +34,7 @@ import { DEMO_IDS, DEMO_IMAGE, DEMO_LABELS, loadDemo, type DemoId } from "@/lib/
 import { formatBrief, formatChecklist, formatItems, formatQuestions, toMarkdown } from "@/lib/format";
 import { LANG_LABELS, LANGS, type Lang } from "@/lib/lang";
 import { rederive, type PipelineStep } from "@/lib/pipeline";
+import { emailMessage, whatsappMessage, type MessageInput } from "@/lib/messages";
 import { printModel } from "@/lib/printModel";
 import { computeReadiness } from "@/lib/readiness";
 import { SAMPLES } from "@/lib/samples";
@@ -1351,6 +1352,13 @@ function ClientLinkPanel({
         )
       : "";
   const size = link ? linkSize(link) : "ok";
+  const messageInput: MessageInput = {
+    lang,
+    // A name the user typed; otherwise the message says "your project".
+    title: cl?.title.trim() || ws.title.trim(),
+    questions: ws.questions.map((q) => q.text),
+    link: link && size !== "too_long" ? link : undefined,
+  };
 
   return (
     <Card
@@ -1442,6 +1450,27 @@ function ClientLinkPanel({
               </p>
             </div>
           )}
+          <div className="flex flex-col gap-2 border-t border-slate-200 pt-3" data-testid="send-message">
+            <p className="text-sm font-semibold text-slate-900">Send as a message</p>
+            <p className="text-xs text-slate-700">
+              A polite message with a greeting, the numbered questions{cl && size !== "too_long" ? ", the answer link" : ""}{" "}
+              and a sign-off, in {LANG_LABELS[lang]}. Paste it into WhatsApp or your email.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <CopyButton
+                label="Copy for WhatsApp"
+                what=""
+                getText={() => whatsappMessage(messageInput)}
+                copiedText="Copied! Paste it into WhatsApp."
+              />
+              <CopyButton
+                label="Copy for email"
+                what=""
+                getText={() => emailMessage(messageInput)}
+                copiedText="Copied! The first line is the subject."
+              />
+            </div>
+          </div>
         </div>
       )}
     </Card>

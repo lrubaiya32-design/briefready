@@ -19,6 +19,10 @@ async function analyse(page: Page, text: string) {
   await expect(page.getByRole("heading", { name: "Review", level: 2 })).toBeVisible();
 }
 
+/** The Windows clipboard turns "\n" into "\r\n"; compare with plain newlines. */
+const readClipboard = async (page: Page) =>
+  (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n");
+
 const briefKeys = (page: Page) =>
   page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("briefready:")));
 
@@ -260,4 +264,45 @@ test("print view and Download PDF: a clean brief, also in Hindi", async ({ page 
   await page.reload();
   await expect(page.getByRole("heading", { name: "No brief to print" })).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("Copy for WhatsApp and Copy for email: polite numbered messages with the answer link", async ({ page }) => {
+  await page.goto("/");
+  await ready(page);
+  await analyse(page, "Build a modern website quickly");
+  const send = page.getByTestId("send-message");
+
+  // Before a link exists: no link in the message.
+  await send.getByRole("button", { name: "Copy for WhatsApp" }).click();
+  await expect(send.getByText("Copied! Paste it into WhatsApp.")).toBeVisible();
+  let clip = await readClipboard(page);
+  expect(clip.startsWith("Hi! 👋 Thank you for your message about")).toBe(true);
+  expect(clip).toMatch(/\n1\. .+\n2\. /);
+  expect(clip).not.toContain("http");
+  expect(clip.endsWith("Thank you!")).toBe(true);
+
+  await page.getByLabel("Project name shown to the client").fill("Bakery site");
+  const link = await page.getByLabel("Answer link for your client").inputValue();
+  await send.getByRole("button", { name: "Copy for WhatsApp" }).click();
+  clip = await readClipboard(page);
+  expect(clip).toContain("“Bakery site”");
+  expect(clip).toContain(link);
+
+  await send.getByRole("button", { name: "Copy for email" }).click();
+  clip = await readClipboard(page);
+  expect(clip.startsWith("Subject: A few questions about “Bakery site”\n\nHello,")).toBe(true);
+  expect(clip).toContain(link);
+  expect(clip.endsWith("Best regards,")).toBe(true);
+
+  // Hindi questions give a Hindi message.
+  await page.getByRole("radio", { name: "हिन्दी" }).check();
+  await send.getByRole("button", { name: "Copy for WhatsApp" }).click();
+  clip = await readClipboard(page);
+  expect(clip.startsWith("नमस्ते! 🙏")).toBe(true);
+  expect(clip.endsWith("धन्यवाद!")).toBe(true);
+  await page.getByRole("radio", { name: "বাংলা" }).check();
+  await send.getByRole("button", { name: "Copy for email" }).click();
+  clip = await readClipboard(page);
+  expect(clip.startsWith("বিষয়:")).toBe(true);
+  expect(clip.endsWith("শুভেচ্ছা সহ,")).toBe(true);
 });

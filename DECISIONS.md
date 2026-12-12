@@ -161,3 +161,7 @@ The owner was not available. Each choice below was made on the most reasonable r
 98. **"Download PDF" uses the browser's own print window** ("Save as PDF"), with print CSS. No PDF library and no server: the browser's fonts render Hindi and Bengali correctly, which most JavaScript PDF libraries cannot do without bundling large fonts. The e2e test makes real PDFs in Chromium (English and Hindi).
 99. **Only the clean brief is printed:** the app is hidden on paper, and a separate print layout shows the title, date, type, readiness, the brief, Confirmed items with the client's words, "To be confirmed" items (each missing decision and each vague word), the open questions, and the checklist as ☐/☑.
 100. **Print view at `/print`:** the same layout on screen, for the open brief, with "Download PDF" and "Back to BriefReady". It reads the brief from this browser only and is kept out of search engines. With no brief open it says so.
+
+### Copy for WhatsApp / email
+101. **Fixed, polite templates (no AI)** in English, Hindi and Bengali, in the language the questions are written in. WhatsApp: greeting, numbered questions, the answer link if one was made, thanks. Email: a subject line, greeting, a short reason, numbered questions, the link (or "simply reply to this email"), and a sign-off without a name, which the user adds.
+102. **The project is named only if the user typed a name** (the client-link project name or the brief's name). Otherwise the message says "your project", so it never quotes a long first line back to the client by accident.
