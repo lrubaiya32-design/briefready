@@ -47,10 +47,6 @@ export const PROJECT_TYPE_LABELS: Record<ProjectType, string> = {
   other: "Other",
 };
 
-export function isProjectType(v: unknown): v is ProjectType {
-  return typeof v === "string" && (PROJECT_TYPES as readonly string[]).includes(v);
-}
-
 export interface TopicDef {
   id: TopicId;
   /** Label used in the brief and checklist. */

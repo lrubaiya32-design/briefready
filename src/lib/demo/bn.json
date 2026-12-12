@@ -1,0 +1,279 @@
+{
+  "mode": "ai",
+  "request": "আমার দোকানের জন্য একটা সুন্দর ওয়েবসাইট চাই। ৫ পেজ লাগবে। বাজেট ১৫০০০ টাকা। ছবি আমরা দেব। তাড়াতাড়ি করে দিন।",
+  "projectType": "website",
+  "typeSource": "keywords",
+  "typeKeywords": [
+    "ওয়েবসাইট"
+  ],
+  "language": "bn",
+  "questionLang": "bn",
+  "stated": [
+    {
+      "kind": "deliverable",
+      "text": "Website",
+      "quote": "ওয়েবসাইট"
+    },
+    {
+      "kind": "page",
+      "text": "5 pages",
+      "quote": "৫ পেজ"
+    },
+    {
+      "kind": "budget",
+      "text": "Budget of 15,000 Taka",
+      "quote": "বাজেট ১৫০০০ টাকা"
+    },
+    {
+      "kind": "responsibility",
+      "text": "Client will provide images",
+      "quote": "ছবি আমরা দেব"
+    }
+  ],
+  "confirmed": [
+    {
+      "id": "c1",
+      "status": "confirmed",
+      "topic": "deliverable",
+      "text": "Website",
+      "quote": "ওয়েবসাইট"
+    },
+    {
+      "id": "c2",
+      "status": "confirmed",
+      "topic": "pages",
+      "text": "5 pages",
+      "quote": "৫ পেজ"
+    },
+    {
+      "id": "c3",
+      "status": "confirmed",
+      "topic": "budget",
+      "text": "Budget of 15,000 Taka",
+      "quote": "বাজেট ১৫০০০ টাকা"
+    },
+    {
+      "id": "c4",
+      "status": "confirmed",
+      "topic": "content",
+      "text": "Client will provide images",
+      "quote": "ছবি আমরা দেব"
+    }
+  ],
+  "unclear": [
+    {
+      "id": "u1",
+      "status": "unclear",
+      "topic": "design",
+      "text": "\"সুন্দর\" is vague. No concrete style or standard is described.",
+      "quote": "সুন্দর"
+    },
+    {
+      "id": "u2",
+      "status": "unclear",
+      "topic": "deadline",
+      "text": "\"তাড়াতাড়ি\" is vague. No actual date is given.",
+      "quote": "তাড়াতাড়ি"
+    }
+  ],
+  "missing": [
+    {
+      "id": "m-deadline",
+      "status": "missing",
+      "topic": "deadline",
+      "text": "Deadline: No go-live date or deadline is given."
+    },
+    {
+      "id": "m-done",
+      "status": "missing",
+      "topic": "done",
+      "text": "Definition of done: Nothing says what counts as finished or how the work is accepted."
+    },
+    {
+      "id": "m-features",
+      "status": "missing",
+      "topic": "features",
+      "text": "Main features: No specific features are listed."
+    },
+    {
+      "id": "m-audience",
+      "status": "missing",
+      "topic": "audience",
+      "text": "Target audience: The target audience or users are not described."
+    },
+    {
+      "id": "m-design",
+      "status": "missing",
+      "topic": "design",
+      "text": "Design / branding: No design direction, brand colours or logo are mentioned."
+    },
+    {
+      "id": "m-platform",
+      "status": "missing",
+      "topic": "platform",
+      "text": "Hosting, domain and platform: No platform, hosting or technology constraints are given."
+    }
+  ],
+  "questions": [
+    {
+      "id": "q-deadline",
+      "topic": "deadline",
+      "itemIds": [
+        "u2",
+        "m-deadline"
+      ],
+      "text": "আপনি \"তাড়াতাড়ি\" চেয়েছেন, ওয়েবসাইটটি লাইভ করার বা কাজ বুঝিয়ে নেওয়ার নির্দিষ্ট কোনো তারিখ আছে কি?"
+    },
+    {
+      "id": "q-done",
+      "topic": "done",
+      "itemIds": [
+        "m-done"
+      ],
+      "text": "কাজটি সফলভাবে সম্পন্ন হয়েছে তা আপনি কোন বিষয়গুলো দেখে চূড়ান্ত করবেন?"
+    },
+    {
+      "id": "q-features",
+      "topic": "features",
+      "itemIds": [
+        "m-features"
+      ],
+      "text": "এই ৫টি পেজে নির্দিষ্ট কী কী ফিচার বা সুবিধা যুক্ত করতে চান?"
+    },
+    {
+      "id": "q-audience",
+      "topic": "audience",
+      "itemIds": [
+        "m-audience"
+      ],
+      "text": "আপনার দোকানের এই ওয়েবসাইটের প্রধান লক্ষ্য বা ক্রেতা কারা?"
+    },
+    {
+      "id": "q-design",
+      "topic": "design",
+      "itemIds": [
+        "u1",
+        "m-design"
+      ],
+      "text": "আপনার বিবেচনায় ওয়েবসাইটটি \"সুন্দর\" হতে ঠিক কী ধরনের ডিজাইন বা কালার পছন্দ করছেন?"
+    },
+    {
+      "id": "q-platform",
+      "topic": "platform",
+      "itemIds": [
+        "m-platform"
+      ],
+      "text": "ডোমেন, হোস্টিং বা নির্দিষ্ট কোনো প্ল্যাটফর্ম কি আপনার আগে থেকেই ঠিক করা আছে?"
+    }
+  ],
+  "brief": [
+    {
+      "topic": "deadline",
+      "label": "Deadline",
+      "value": "To be confirmed",
+      "confirmed": false
+    },
+    {
+      "topic": "done",
+      "label": "Definition of done",
+      "value": "To be confirmed",
+      "confirmed": false
+    },
+    {
+      "topic": "deliverable",
+      "label": "Type of deliverable",
+      "value": "ওয়েবসাইট",
+      "confirmed": true
+    },
+    {
+      "topic": "pages",
+      "label": "Pages / screens",
+      "value": "৫ পেজ",
+      "confirmed": true
+    },
+    {
+      "topic": "features",
+      "label": "Main features",
+      "value": "To be confirmed",
+      "confirmed": false
+    },
+    {
+      "topic": "content",
+      "label": "Who provides content",
+      "value": "ছবি আমরা দেব",
+      "confirmed": true
+    },
+    {
+      "topic": "audience",
+      "label": "Target audience",
+      "value": "To be confirmed",
+      "confirmed": false
+    },
+    {
+      "topic": "design",
+      "label": "Design / branding",
+      "value": "To be confirmed",
+      "confirmed": false
+    },
+    {
+      "topic": "platform",
+      "label": "Hosting, domain and platform",
+      "value": "To be confirmed",
+      "confirmed": false
+    },
+    {
+      "topic": "budget",
+      "label": "Budget",
+      "value": "বাজেট ১৫০০০ টাকা",
+      "confirmed": true
+    }
+  ],
+  "checklist": [
+    {
+      "id": "k-deadline",
+      "text": "Deadline: To be confirmed",
+      "done": false
+    },
+    {
+      "id": "k-done",
+      "text": "Definition of done: To be confirmed",
+      "done": false
+    },
+    {
+      "id": "k-deliverable",
+      "text": "Type of deliverable: ওয়েবসাইট",
+      "done": true
+    },
+    {
+      "id": "k-pages",
+      "text": "Pages / screens: ৫ পেজ",
+      "done": true
+    },
+    {
+      "id": "k-features",
+      "text": "Main features: To be confirmed",
+      "done": false
+    },
+    {
+      "id": "k-content",
+      "text": "Who provides content: ছবি আমরা দেব",
+      "done": true
+    },
+    {
+      "id": "k-audience",
+      "text": "Target audience: To be confirmed",
+      "done": false
+    },
+    {
+      "id": "k-design",
+      "text": "Design / branding: To be confirmed",
+      "done": false
+    },
+    {
+      "id": "k-platform",
+      "text": "Hosting, domain and platform: To be confirmed",
+      "done": false
+    }
+  ],
+  "rejectedCount": 0
+}

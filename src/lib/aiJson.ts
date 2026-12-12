@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { repairDeep } from "./textRepair";
 
 export class AiOutputError extends Error {
   constructor(message: string) {
@@ -20,7 +21,7 @@ export function parseAiJson<T>(raw: string | undefined, schema: z.ZodType<T>): T
   } catch {
     throw new AiOutputError("AI response was not valid JSON");
   }
-  const result = schema.safeParse(data);
+  const result = schema.safeParse(repairDeep(data));
   if (!result.success) throw new AiOutputError("AI response did not match the expected schema");
   return result.data;
 }

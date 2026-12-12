@@ -59,8 +59,24 @@ All three are complete. Nothing had to be left out.
   - Footer without developer words.
 - **Server:** one shared error mapping for both API routes, a clear timeout message, and a separate rate limit for files.
 
+## Other improvements after Round 2 (final polish)
+These came after the three improvements above, and are separate from them.
+- **Instant demo:** "Try a demo" shows real saved results for an English email, a Hindi message, a Bengali message and a chat screenshot. No AI call, no waiting, clearly marked as a sample.
+- **First-run guidance:** "How it works" in 4 steps, empty states that say what will appear, and "?" tooltips for Confirmed, Unclear, Missing and readiness.
+- **Better waiting:** the analysis shows its real steps (reading, checking quotes, finding gaps, writing questions) as the server finishes them, a **Cancel** button, and "This can take up to a minute".
+- **PDF / print view:** "Download PDF" prints a clean one-brief layout (Hindi and Bengali render with the system fonts). A print view is at `/print`.
+- **Copy for WhatsApp / email:** polite fixed messages in English, Hindi or Bengali with the numbered questions and the answer link.
+- **My briefs:** every brief is kept in this browser. Open, rename, duplicate, delete and search. Broken or full storage gives a clear note, and **Delete all my data** clears everything.
+- **What changed:** after client answers or a pasted reply, the app lists what is now Confirmed (with the client's words), new questions, and readiness before → after.
+- **Readiness explained:** "What stops it being ready" lists each missing decision and vague word, with a button that jumps to it.
+- **Polish:** logo and favicon, social preview image, footer (Team Starver, GitHub, privacy, "Built with Gemini"), an About and privacy section, unused code removed.
+- **Accessibility and speed:** automated axe checks with no violations, a full keyboard journey, a 360px phone check with 24px tap targets, and a faster first load.
+- **Safety net for the AI:** garbled Hindi or Bengali text from the model (wrong encoding) is repaired or replaced by a template question, so the user never sees broken characters.
+
+All promises still hold: no accounts, no database, nothing stored on our server, the key stays on the server, the AI reads and code decides, every Confirmed item has a verified quote, and unknowns say "To be confirmed".
+
 ## Tests
-- 183 unit tests (14 files) and 12 Playwright end-to-end tests, all passing. Lint and type-check are clean, and the production build works. Details are in [TESTING.md](TESTING.md).
+- At the end of Round 3: 183 unit tests (14 files) and 12 Playwright end-to-end tests. After the final polish: 229 unit tests (21 files) and 25 end-to-end tests (including axe accessibility checks), all passing. Lint and type-check are clean, and the production build works. Details are in [TESTING.md](TESTING.md).
 - The real Gemini path was tested locally: English, Hindi, Bengali, a screenshot and a PDF all came back correct. The key was never printed and does not appear in the server log.
 - The README was checked by following it in a fresh clone: install, lint, type-check, tests, build, and the app in demo mode.
 

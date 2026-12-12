@@ -4,6 +4,7 @@ const PORT = 3123;
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  globalSetup: "./tests/e2e/global-setup.ts",
   timeout: 60_000,
   // The first analyses on a cold server, with several workers at once, can take a few seconds.
   expect: { timeout: 15_000 },

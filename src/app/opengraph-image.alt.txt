@@ -1,0 +1,1 @@
+BriefReady: turn a vague client request into a clear brief, with what is Confirmed, Unclear and Missing.

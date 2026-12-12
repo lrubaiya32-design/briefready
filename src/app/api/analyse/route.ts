@@ -4,7 +4,7 @@ import { aiErrorResponse, errorResponse } from "@/lib/apiErrors";
 import { getGeminiKey, getGeminiModel } from "@/lib/config";
 import { createGemini } from "@/lib/gemini";
 import { mockExtractor, mockWriter } from "@/lib/mock";
-import { runPipeline } from "@/lib/pipeline";
+import { PipelineAborted, runPipeline, type PipelineStep } from "@/lib/pipeline";
 import { clientIp, createRateLimiter, perMinuteLimit } from "@/lib/rateLimit";
 import { AnalyseRequestSchema, AnalysisSchema, MAX_INPUT_CHARS } from "@/lib/schemas";
 
@@ -59,14 +59,16 @@ export async function POST(req: Request) {
     ? { ...createGemini(key, model), mode: "ai" as const }
     : { extractor: mockExtractor, writer: mockWriter, mode: "mock" as const };
 
-  try {
-    const analysis = await runPipeline(parsed.data.text, {
+  const run = (onStep?: (s: PipelineStep) => void, signal?: AbortSignal) =>
+    runPipeline(parsed.data.text, {
       ...engines,
       projectType: parsed.data.projectType,
       questionLang: parsed.data.questionLang,
-    });
-    return NextResponse.json(AnalysisSchema.parse(analysis));
-  } catch (err) {
+      onStep,
+      signal,
+    }).then((a) => AnalysisSchema.parse(a));
+
+  const failure = (err: unknown) => {
     if (err instanceof AiOutputError) {
       return error(
         502,
@@ -76,5 +78,65 @@ export async function POST(req: Request) {
     }
     // Log the real error for Vercel Logs and show Gemini's text, never the key.
     return aiErrorResponse(err, key, model, "analyse");
+  };
+
+  // The page asks for progress: one JSON object per line, as each step starts,
+  // then the result (or the error). Anyone else gets the plain JSON answer.
+  if ((req.headers.get("accept") ?? "").includes(NDJSON)) {
+    return streamAnalysis(run, failure, req.signal);
   }
+  try {
+    return NextResponse.json(await run());
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+const NDJSON = "application/x-ndjson";
+
+function streamAnalysis(
+  run: (onStep: (s: PipelineStep) => void, signal: AbortSignal) => Promise<unknown>,
+  failure: (err: unknown) => Response,
+  requestSignal: AbortSignal,
+): Response {
+  const stop = new AbortController();
+  requestSignal.addEventListener("abort", () => stop.abort(), { once: true });
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (event: object) => {
+        if (stop.signal.aborted) return;
+        try {
+          controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+        } catch {
+          stop.abort(); // the browser went away
+        }
+      };
+      try {
+        const analysis = await run((step) => send({ type: "step", step }), stop.signal);
+        send({ type: "result", analysis });
+      } catch (err) {
+        if (!(err instanceof PipelineAborted)) {
+          const res = failure(err);
+          send({ type: "error", status: res.status, ...((await res.json()) as object) });
+        }
+      } finally {
+        try {
+          controller.close();
+        } catch {
+          /* already closed */
+        }
+      }
+    },
+    cancel() {
+      stop.abort(); // the user pressed Cancel or left the page: skip the next AI call
+    },
+  });
+  return new Response(body, {
+    headers: {
+      "Content-Type": `${NDJSON}; charset=utf-8`,
+      "Cache-Control": "no-cache, no-transform",
+      "X-Accel-Buffering": "no",
+    },
+  });
 }

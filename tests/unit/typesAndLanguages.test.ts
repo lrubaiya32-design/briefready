@@ -19,6 +19,9 @@ const BENGALI = "আমার দোকানের জন্য একটা �
 describe("project type detection (code decides, AI is a hint)", () => {
   it.each([
     ["Build a modern website for my bakery", "website"],
+    // Found in the live check: an online store with "design" in it is still a website job.
+    ["हमें अपने कपड़ों की दुकान के लिए एक ऑनलाइन स्टोर चाहिए। डिज़ाइन अच्छा होना चाहिए।", "website"],
+    ["আমাদের জন্য একটা অনলাইন শপ চাই, ডিজাইন সুন্দর হতে হবে", "website"],
     ["Need an Android and iOS app for my gym", "app"],
     ["We need a web app with login and a dashboard", "app"],
     ["Design a logo and business cards for my tea shop", "design"],

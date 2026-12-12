@@ -40,3 +40,40 @@ export function computeReadiness(
   };
   return { level, label: labels[level], covered, total, percent };
 }
+
+export interface Blocker {
+  /** The review item to jump to. */
+  itemId: string;
+  kind: "missing" | "unclear";
+  /** Short name, e.g. "Deadline" or "“quickly”". */
+  label: string;
+  /** What to do about it. */
+  hint: string;
+}
+
+/**
+ * Why the brief is not "Ready to build" yet: every missing key decision, then
+ * every vague point. Empty when it is ready.
+ */
+export function readinessBlockers(
+  missing: Array<{ id: string; text: string }>,
+  unclear: Array<{ id: string; text: string; quote?: string }>,
+): Blocker[] {
+  return [
+    ...missing.map((m) => {
+      const i = m.text.indexOf(":");
+      return {
+        itemId: m.id,
+        kind: "missing" as const,
+        label: i > 0 ? m.text.slice(0, i).trim() : m.text,
+        hint: "Missing: ask the client",
+      };
+    }),
+    ...unclear.map((u) => ({
+      itemId: u.id,
+      kind: "unclear" as const,
+      label: u.quote ? `“${u.quote}”` : u.text,
+      hint: "Vague: ask what it means",
+    })),
+  ];
+}

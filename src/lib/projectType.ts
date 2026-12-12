@@ -21,6 +21,9 @@ const SIGNALS: Record<Exclude<ProjectType, "other">, Signal[]> = {
   website: [
     sig("websites?|web ?sites?|web ?pages?|landing pages?|online (?:store|shop)|e-?commerce|webshop|wordpress|shopify|wix|squarespace|webflow"),
     sig("वेबसाइट|वेब साइट|वेबपेज|ওয়েবসাইট|ওয়েব সাইট|ওয়েবপেজ|website banana|website chahiye"),
+    sig(
+      "ऑनलाइन (?:स्टोर|शॉप|दुकान)|ई-?कॉमर्स|অনলাইন (?:স্টোর|শপ|দোকান)|ই-?কমার্স|online (?:dukaan|dukan)",
+    ),
     sig("site|domain|hosting|homepage|home page|डोमेन|होस्टिंग|ডোমেইন|হোস্টিং", 1),
   ],
   app: [

@@ -8,6 +8,27 @@ import {
   type Analysis,
 } from "./schemas";
 
+const ReadinessSnapshotSchema = z.object({
+  label: z.string(),
+  covered: z.number(),
+  total: z.number(),
+  unclear: z.number(),
+});
+
+/** What one round of client answers changed. Computed by code (see diff.ts). */
+export const ChangesSchema = z.object({
+  at: z.string(),
+  source: z.enum(["answers", "reply"]),
+  nowConfirmed: z.array(
+    z.object({ text: z.string(), quote: z.string().optional(), from: z.enum(["missing", "unclear", "new"]) }),
+  ),
+  newQuestions: z.array(z.string()),
+  answeredQuestions: z.number(),
+  before: ReadinessSnapshotSchema,
+  after: ReadinessSnapshotSchema,
+});
+export type Changes = z.infer<typeof ChangesSchema>;
+
 /** The editable copy of an analysis that the user works on. */
 export const WorkspaceSchema = z.object({
   analysis: AnalysisSchema,
@@ -24,6 +45,16 @@ export const WorkspaceSchema = z.object({
     .default(null),
   /** "linkId:answeredAt" of answer sets already imported, so a link opened twice adds nothing. */
   importedAnswerIds: z.array(z.string()).default([]),
+  /** Stable id of the brief in "My briefs". "" for briefs saved before polish (given one on load). */
+  briefId: z.string().default(""),
+  /** Name the user gave the brief; "" means "use the automatic title". */
+  title: z.string().max(200).default(""),
+  createdAt: z.string().default(""),
+  updatedAt: z.string().default(""),
+  /** Set when this is a bundled sample result, not the user's own request. */
+  sample: z.object({ id: z.string(), image: z.string().optional() }).nullable().default(null),
+  /** What the last import of client answers changed (shown in "What changed"). */
+  changes: z.lazy(() => ChangesSchema).nullable().catch(null).default(null),
 });
 export type Workspace = z.infer<typeof WorkspaceSchema>;
 
@@ -49,7 +80,11 @@ export const STORAGE_KEYS = {
 
 export const MAX_VERSIONS = 10;
 
-export function workspaceFrom(analysis: Analysis): Workspace {
+export function newBriefId(): string {
+  return `b-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function workspaceFrom(analysis: Analysis, now: string = new Date().toISOString()): Workspace {
   return {
     analysis,
     confirmed: analysis.confirmed,
@@ -60,6 +95,12 @@ export function workspaceFrom(analysis: Analysis): Workspace {
     checklist: analysis.checklist,
     clientLink: null,
     importedAnswerIds: [],
+    briefId: newBriefId(),
+    title: "",
+    createdAt: now,
+    updatedAt: now,
+    sample: null,
+    changes: null,
   };
 }
 
@@ -92,7 +133,29 @@ export function parsePending(v: unknown): Pending | null {
   return r.success ? r.data : null;
 }
 
-/** Keep the client-link state when the analysis inside a workspace is rebuilt. */
+/** Keep the brief's identity and client-link state when the analysis inside a workspace is rebuilt. */
 export function replaceAnalysis(ws: Workspace, analysis: Analysis): Workspace {
-  return { ...workspaceFrom(analysis), clientLink: ws.clientLink, importedAnswerIds: ws.importedAnswerIds };
+  return {
+    ...workspaceFrom(analysis),
+    clientLink: ws.clientLink,
+    importedAnswerIds: ws.importedAnswerIds,
+    briefId: ws.briefId,
+    title: ws.title,
+    createdAt: ws.createdAt,
+    updatedAt: ws.updatedAt,
+    sample: ws.sample,
+    changes: ws.changes,
+  };
+}
+
+/** A new analysis of the open brief's request: fresh results, same brief (id, name, date). */
+export function reanalysed(ws: Workspace, analysis: Analysis): Workspace {
+  return { ...workspaceFrom(analysis), briefId: ws.briefId, title: ws.title, createdAt: ws.createdAt };
+}
+
+/** Old saved data has no brief id: give it one so it can be listed in "My briefs". */
+export function withBriefId(ws: Workspace): Workspace {
+  if (ws.briefId) return ws;
+  const at = ws.updatedAt || ws.createdAt || new Date().toISOString();
+  return { ...ws, briefId: newBriefId(), createdAt: ws.createdAt || at, updatedAt: at };
 }

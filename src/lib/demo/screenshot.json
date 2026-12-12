@@ -1,0 +1,319 @@
+{
+  "mode": "ai",
+  "request": "Hi! I need a website for my flower shop.\nAbout 4 pages: home, shop, about and contact.\nWe will send the photos. Budget is $800.\nCan it be ready soon? Thanks!",
+  "projectType": "website",
+  "typeSource": "keywords",
+  "typeKeywords": [
+    "website"
+  ],
+  "language": "en",
+  "questionLang": "en",
+  "stated": [
+    {
+      "kind": "deliverable",
+      "text": "Website",
+      "quote": "website"
+    },
+    {
+      "kind": "quantity",
+      "text": "About 4 pages",
+      "quote": "4 pages"
+    },
+    {
+      "kind": "page",
+      "text": "Home page",
+      "quote": "home"
+    },
+    {
+      "kind": "page",
+      "text": "Shop page",
+      "quote": "shop"
+    },
+    {
+      "kind": "page",
+      "text": "About page",
+      "quote": "About"
+    },
+    {
+      "kind": "page",
+      "text": "Contact page",
+      "quote": "contact"
+    },
+    {
+      "kind": "responsibility",
+      "text": "Client will provide photos",
+      "quote": "We will send the photos"
+    },
+    {
+      "kind": "budget",
+      "text": "Budget of $800",
+      "quote": "$800"
+    }
+  ],
+  "confirmed": [
+    {
+      "id": "c1",
+      "status": "confirmed",
+      "topic": "deliverable",
+      "text": "Website",
+      "quote": "website"
+    },
+    {
+      "id": "c2",
+      "status": "confirmed",
+      "topic": "pages",
+      "text": "Shop page",
+      "quote": "shop"
+    },
+    {
+      "id": "c3",
+      "status": "confirmed",
+      "topic": "pages",
+      "text": "About page",
+      "quote": "About"
+    },
+    {
+      "id": "c4",
+      "status": "confirmed",
+      "topic": "pages",
+      "text": "About 4 pages",
+      "quote": "4 pages"
+    },
+    {
+      "id": "c5",
+      "status": "confirmed",
+      "topic": "pages",
+      "text": "Home page",
+      "quote": "home"
+    },
+    {
+      "id": "c6",
+      "status": "confirmed",
+      "topic": "pages",
+      "text": "Contact page",
+      "quote": "contact"
+    },
+    {
+      "id": "c7",
+      "status": "confirmed",
+      "topic": "content",
+      "text": "Client will provide photos",
+      "quote": "We will send the photos"
+    },
+    {
+      "id": "c8",
+      "status": "confirmed",
+      "topic": "budget",
+      "text": "Budget of $800",
+      "quote": "$800"
+    }
+  ],
+  "unclear": [
+    {
+      "id": "u1",
+      "status": "unclear",
+      "topic": "deadline",
+      "text": "\"soon\" is vague. No actual date is given.",
+      "quote": "soon"
+    }
+  ],
+  "missing": [
+    {
+      "id": "m-deadline",
+      "status": "missing",
+      "topic": "deadline",
+      "text": "Deadline: No go-live date or deadline is given."
+    },
+    {
+      "id": "m-done",
+      "status": "missing",
+      "topic": "done",
+      "text": "Definition of done: Nothing says what counts as finished or how the work is accepted."
+    },
+    {
+      "id": "m-features",
+      "status": "missing",
+      "topic": "features",
+      "text": "Main features: No specific features are listed."
+    },
+    {
+      "id": "m-audience",
+      "status": "missing",
+      "topic": "audience",
+      "text": "Target audience: The target audience or users are not described."
+    },
+    {
+      "id": "m-design",
+      "status": "missing",
+      "topic": "design",
+      "text": "Design / branding: No design direction, brand colours or logo are mentioned."
+    },
+    {
+      "id": "m-platform",
+      "status": "missing",
+      "topic": "platform",
+      "text": "Hosting, domain and platform: No platform, hosting or technology constraints are given."
+    }
+  ],
+  "questions": [
+    {
+      "id": "q-deadline",
+      "topic": "deadline",
+      "itemIds": [
+        "u1",
+        "m-deadline"
+      ],
+      "text": "You mentioned wanting it ready \"soon\"—what specific go-live or handover date do you have in mind?"
+    },
+    {
+      "id": "q-done",
+      "topic": "done",
+      "itemIds": [
+        "m-done"
+      ],
+      "text": "What criteria must be met for you to consider the website project completely finished and approved?"
+    },
+    {
+      "id": "q-features",
+      "topic": "features",
+      "itemIds": [
+        "m-features"
+      ],
+      "text": "What specific features do you need on the site, particularly for the shop and contact pages?"
+    },
+    {
+      "id": "q-audience",
+      "topic": "audience",
+      "itemIds": [
+        "m-audience"
+      ],
+      "text": "Who is your primary target audience or typical customer for the flower shop?"
+    },
+    {
+      "id": "q-design",
+      "topic": "design",
+      "itemIds": [
+        "m-design"
+      ],
+      "text": "Do you have existing brand assets, such as a logo, color palette, or style guidelines we should follow?"
+    },
+    {
+      "id": "q-platform",
+      "topic": "platform",
+      "itemIds": [
+        "m-platform"
+      ],
+      "text": "Do you already have a domain and web hosting, or a preferred platform for building the site?"
+    }
+  ],
+  "brief": [
+    {
+      "topic": "deadline",
+      "label": "Deadline",
+      "value": "To be confirmed",
+      "confirmed": false
+    },
+    {
+      "topic": "done",
+      "label": "Definition of done",
+      "value": "To be confirmed",
+      "confirmed": false
+    },
+    {
+      "topic": "deliverable",
+      "label": "Type of deliverable",
+      "value": "website",
+      "confirmed": true
+    },
+    {
+      "topic": "pages",
+      "label": "Pages / screens",
+      "value": "shop; About; 4 pages; home; contact",
+      "confirmed": true
+    },
+    {
+      "topic": "features",
+      "label": "Main features",
+      "value": "To be confirmed",
+      "confirmed": false
+    },
+    {
+      "topic": "content",
+      "label": "Who provides content",
+      "value": "We will send the photos",
+      "confirmed": true
+    },
+    {
+      "topic": "audience",
+      "label": "Target audience",
+      "value": "To be confirmed",
+      "confirmed": false
+    },
+    {
+      "topic": "design",
+      "label": "Design / branding",
+      "value": "To be confirmed",
+      "confirmed": false
+    },
+    {
+      "topic": "platform",
+      "label": "Hosting, domain and platform",
+      "value": "To be confirmed",
+      "confirmed": false
+    },
+    {
+      "topic": "budget",
+      "label": "Budget",
+      "value": "$800",
+      "confirmed": true
+    }
+  ],
+  "checklist": [
+    {
+      "id": "k-deadline",
+      "text": "Deadline: To be confirmed",
+      "done": false
+    },
+    {
+      "id": "k-done",
+      "text": "Definition of done: To be confirmed",
+      "done": false
+    },
+    {
+      "id": "k-deliverable",
+      "text": "Type of deliverable: website",
+      "done": true
+    },
+    {
+      "id": "k-pages",
+      "text": "Pages / screens: shop; About; 4 pages; home; contact",
+      "done": true
+    },
+    {
+      "id": "k-features",
+      "text": "Main features: To be confirmed",
+      "done": false
+    },
+    {
+      "id": "k-content",
+      "text": "Who provides content: We will send the photos",
+      "done": true
+    },
+    {
+      "id": "k-audience",
+      "text": "Target audience: To be confirmed",
+      "done": false
+    },
+    {
+      "id": "k-design",
+      "text": "Design / branding: To be confirmed",
+      "done": false
+    },
+    {
+      "id": "k-platform",
+      "text": "Hosting, domain and platform: To be confirmed",
+      "done": false
+    }
+  ],
+  "rejectedCount": 0
+}

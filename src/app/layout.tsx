@@ -1,15 +1,38 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
+const TITLE = "BriefReady: turn a vague client request into a clear brief";
+const DESCRIPTION =
+  "Paste or upload a vague client request (English, Hindi or Bengali) and get a clear brief: what is Confirmed with the client's own words, what is Unclear, what is Missing, and the questions to send. No sign-up.";
+
+/** Absolute URLs for the social preview images (the production address on Vercel). */
+const SITE = process.env.VERCEL_PROJECT_PRODUCTION_URL
+  ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+  : "https://briefready-jade-delta.vercel.app";
+
 export const metadata: Metadata = {
-  title: "BriefReady: turn a vague request into a clear brief",
-  description:
-    "Paste a vague client request and get a clear, editable brief: what is confirmed, unclear and missing, plus prioritised questions for the client.",
+  metadataBase: new URL(SITE),
+  title: TITLE,
+  description: DESCRIPTION,
+  applicationName: "BriefReady",
+  openGraph: {
+    type: "website",
+    siteName: "BriefReady",
+    title: TITLE,
+    description: DESCRIPTION,
+    url: "/",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: TITLE,
+    description: DESCRIPTION,
+  },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  themeColor: "#4338ca",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -307,3 +307,51 @@ export function EditableRow({
     </div>
   );
 }
+
+/* ---------------- Info tip ---------------- */
+
+/**
+ * A small "?" button that explains a term. The text shows on hover, on keyboard
+ * focus and on tap; Escape hides it. Screen readers hear it as the button's description.
+ */
+export function InfoTip({ label, children }: { label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const id = useId();
+  return (
+    <span className="relative inline-flex align-middle" onMouseLeave={() => setDismissed(false)}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-describedby={id}
+        aria-expanded={open}
+        onClick={() => {
+          setOpen((o) => !o);
+          setDismissed(false);
+        }}
+        onBlur={() => {
+          setOpen(false);
+          setDismissed(false);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            setOpen(false);
+            setDismissed(true);
+          }
+        }}
+        className="peer inline-flex h-6 w-6 items-center justify-center rounded-full border border-slate-400 bg-white text-xs font-bold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-700 print:hidden"
+      >
+        ?
+      </button>
+      <span
+        role="tooltip"
+        id={id}
+        className={`absolute top-full left-1/2 z-20 mt-1 w-64 max-w-[80vw] -translate-x-1/2 rounded-md border border-slate-300 bg-white p-2 text-left text-xs font-normal text-slate-900 shadow-lg ${
+          open ? "block" : dismissed ? "hidden" : "hidden peer-hover:block peer-focus-visible:block"
+        }`}
+      >
+        {children}
+      </span>
+    </span>
+  );
+}

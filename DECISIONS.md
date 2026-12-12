@@ -129,3 +129,69 @@ The owner was not available. Each choice below was made on the most reasonable r
 ### Testing
 79. **Vitest start-up flake (item 45), better understood but not solved:** for up to about a minute after a test file is created or changed, Vitest on this Windows machine can fail every suite in that run with "reading 'config'" / "failed to find the current suite" before any test code runs. It then clears by itself without any change, and the same files pass on every later run. Seen with both the forks and threads pools. Turning off the on-disk module cache (`fsModuleCache: false`) and using `pool: "threads"` made it rarer but did not remove it. It never involves a real test failure, so no test was changed. If it happens: wait a moment and run `npm test` again.
 80. **The Playwright expect timeout was raised to 15s:** the first analyses on a cold server, with several workers in parallel, sometimes took more than 5s.
+
+## Polish for final judging (branch `polish`)
+
+### My briefs
+81. **Every analysed brief is saved in this browser** under `briefready:v1:briefs` (at most 40, newest first). There are no accounts and no database, and nothing goes to our server. The open brief's latest state is merged into the list as it changes, so the list never lags behind.
+82. **Each brief has an id, a name, and created/changed dates.** Briefs saved before this version have no id; they get one when they load, so old data still opens.
+83. **"Analyse" on an open brief updates that brief** (the old result is kept under "Previous versions"). "Start a new brief" starts a new one, and the old brief stays in My briefs. Previous versions are shown only for the open brief; old versions without an id are always shown.
+84. **The automatic name** is the first meaningful line of the request, skipping greetings such as "Hi there,". The confirmed deliverable ("website") was too vague to tell briefs apart. The client-link project name now defaults to this name.
+85. **Duplicate does not copy the answer link,** so answers sent back match exactly one brief. Delete asks first ("Yes, delete" / "Keep it"); deleting the open brief closes it and removes its versions.
+86. **Broken entries are skipped one by one,** with a note, instead of the whole list being lost. If the browser's storage is full, a red notice says the latest changes are not saved and suggests deleting old briefs. This uses a small save-status store, so no React state is set inside an effect.
+87. **"Delete all my data"** removes every `briefready:*` key: briefs, versions, the open brief, the pending marker and client answer drafts. Keys of other sites are left alone. Empty state is never written back, so nothing is left behind.
+88. **Sample (demo) results are not saved** in My briefs.
+
+### Try a demo
+89. **The demo results are real AI output,** made once with `scripts/make-demo.mjs` against a local server with the key, and bundled as JSON. "Try a demo" shows them at once, with no API call, no key and no waiting, so judges see a full result even if Gemini is slow or over quota. A unit test checks the promises in the bundled data: every Confirmed quote is found in the request, unknowns read "To be confirmed", and the questions are in the request's language.
+90. **Four samples:** an English client email, a Hindi message, a Bengali message, and a chat screenshot (shown next to the text read from it). "Try a demo" opens the English one; the sample banner offers the others and "Paste your own request".
+91. **Samples are clearly labelled** "Sample result — paste your own request to analyse it live" and are not saved in My briefs. Analysing your own text replaces the sample with a live result.
+92. **The data loads on demand** (a separate chunk of about 30 KB), so the first page load stays light.
+
+### Found while making the demo
+93. **Garbled AI text guard:** once, the question writer returned Bengali as UTF-8 bytes read as Latin-1 ("à¦ª…"), with a few bytes lost. Code now repairs strings that decode cleanly, at the AI boundary (`textRepair.ts`, used by `parseAiJson`). A question that is still garbled is replaced by the template question, and a garbled item label by its verified quote. Garbled text is never shown.
+94. **Focus after an update now waits for the render:** moving focus to "Review" with `requestAnimationFrame` after an `await` could run before React rendered the update, so focus was sometimes lost. Focus requests now run in an effect after the commit.
+
+### Better waiting
+95. **The progress steps are real:** the server streams one JSON line per step as it starts (Reading the request → Checking every quote → Finding gaps → Writing questions), then the result. This happens only when the page asks for it (`Accept: application/x-ndjson`); other clients still get the plain JSON answer, so the API contract and its tests are unchanged. Bad input, rate limits and too-long text are still plain JSON errors with their status codes. Measured on a local server with the key: "Reading" at 0.4s, the next three at 18s (when the AI finished reading), the result at 27s.
+96. **Cancel aborts the request** in the browser. The server sees the stream closed and skips the next AI call. The page says "Cancelled. Nothing was changed.", the open brief is untouched, and no "did not finish" note appears after a refresh.
+97. **Never a spinner forever:** the browser still gives up after 150s. A stream that closes without a result is an error with "Try again". After 60s the page says the AI is busy and that waiting or cancelling are both fine. The text says "This can take up to a minute" from the start.
+
+### PDF and print view
+98. **"Download PDF" uses the browser's own print window** ("Save as PDF"), with print CSS. No PDF library and no server: the browser's fonts render Hindi and Bengali correctly, which most JavaScript PDF libraries cannot do without bundling large fonts. The e2e test makes real PDFs in Chromium (English and Hindi).
+99. **Only the clean brief is printed:** the app is hidden on paper, and a separate print layout shows the title, date, type, readiness, the brief, Confirmed items with the client's words, "To be confirmed" items (each missing decision and each vague word), the open questions, and the checklist as ☐/☑.
+100. **Print view at `/print`:** the same layout on screen, for the open brief, with "Download PDF" and "Back to BriefReady". It reads the brief from this browser only and is kept out of search engines. With no brief open it says so.
+
+### Copy for WhatsApp / email
+101. **Fixed, polite templates (no AI)** in English, Hindi and Bengali, in the language the questions are written in. WhatsApp: greeting, numbered questions, the answer link if one was made, thanks. Email: a subject line, greeting, a short reason, numbered questions, the link (or "simply reply to this email"), and a sign-off without a name, which the user adds.
+102. **The project is named only if the user typed a name** (the client-link project name or the brief's name). Otherwise the message says "your project", so it never quotes a long first line back to the client by accident.
+
+### What changed
+103. **Computed by code** (`diff.ts`) when client answers are added (from an answer link) or the brief is updated from a pasted reply. It lists what is now Confirmed (with the client's words, and whether it was Missing, Unclear or new), new or reworded questions, how many questions are no longer needed, and readiness before → after. When a decision was both Missing and Unclear (e.g. a deadline said only as "quickly"), it is shown as "was Missing", because that is what counts for readiness.
+104. **Stored with the brief,** so it survives a refresh and is kept in versions. "Hide" removes it. A broken stored summary is dropped rather than breaking the brief.
+
+### Testing
+105. **E2e warm-up:** the first page loads on a cold `next start` sometimes took more than the 15s wait when the machine was busy, so the first test of a worker failed now and then. A Playwright global setup now loads the page, a demo, `/answer` and `/print`, and runs one analysis before the tests start. Timeouts were not raised.
+
+### First-run guidance and readiness explained
+106. **"How it works" has 4 steps:** Paste or upload → Review → Ask your client → Ready brief. It is shown until the first brief exists. Below the input, a dashed placeholder says what the review will show and points to "Try a demo".
+107. **Tooltips** ("?" buttons) explain Confirmed, Unclear, Missing and readiness. They open on hover, on keyboard focus or on tap, close with Escape, and are also the button's accessible description, so screen readers hear them. Colour is never the only signal: every status has a text label and an icon.
+108. **Readiness explained:** under the readiness meter, "What stops it being ready" lists every missing decision and every vague word. Each has a "Show" button that scrolls to the item and focuses it (no smooth scroll if the user prefers reduced motion). When nothing blocks, it says so. These two features were built together because they share the readiness panel, so they are one commit.
+
+### Polish pass
+109. **Logo:** a simple mark (a brief with a check) in the header and as the favicon (`src/app/icon.svg`, plus `apple-icon.png`). The old default `favicon.ico` was removed.
+110. **Social preview:** a static 1200×630 Open Graph/Twitter image rendered from HTML by `scripts/make-og.mjs`, with alt text, a description, and `metadataBase` set to the production address (Vercel's `VERCEL_PROJECT_PRODUCTION_URL` when present). The client answer page has its own preview text ("Questions about your project"), so clients are not shown a pitch for a freelancer tool.
+111. **Footer and About:** Team Starver, a link to the source on GitHub, "Built with Gemini", a privacy line, and an "About BriefReady and your privacy" section that explains "AI reads, code decides" and exactly what is sent where. A "My briefs (N)" link in the header jumps to the list.
+112. **Clean-up:** removed three unused functions (`isLang`, `isProjectType`, `hasVagueWord`). There are no browser console calls; the server logs only failed AI calls (with the key removed) for Vercel Logs. The "Demo mode: no AI key set" note stays, because it tells users why results are simpler.
+
+### Accessibility and performance
+113. **axe (WCAG 2.1 A/AA and best practices) runs in the e2e tests** on the start page, the results (English and Hindi, with the blocker list and answer link open), the print view and the client answer page. There are no violations. The `@axe-core/playwright` dev dependency is free and open source.
+114. **Keyboard and phone checks in e2e:** the skip link comes first; the whole journey works by keyboard; every focusable element shows a focus outline; the journey at 360px has no sideways scrolling; every visible button and link is at least 24×24 px (WCAG 2.2 target size). The footer links were made 24px tall for this.
+115. **First load no longer builds the page twice:** the app used to remount after hydration so it could read saved state without a hydration mismatch. Now it remounts only when there is saved BriefReady data or an answer link in the address bar. A first visit just becomes ready in place. Measured locally, total blocking time fell from about 1,250ms to about 900–1,000ms.
+
+### Final checks
+116. **Performance target (90+ on mobile) not fully reached for the main page.** Lighthouse locally gives Accessibility 100 and Best Practices 100 on every page, but Performance is about 72–75 for `/` and 81–83 for `/answer` under simulated slow 4G. An empty Next.js page scores only 86–87 on the same machine, so most of the gap is the framework's own JavaScript. Splitting the results code further (lazy-loading Zod and the review screen) could help, but it touches restore and hydration, which are the riskiest parts of the app, so it is on the roadmap rather than rushed in. The scores are reported honestly in TESTING.md.
+117. **Vercel previews could not be tested from the terminal:** preview deployments are behind Vercel's login (deployment protection). Production is public, so the live checks were run on production after the merge. VERCEL_TODO.md explains the optional setting.
+118. **"Online store" in Hindi and Bengali now counts as a website request** (ऑनलाइन स्टोर/दुकान, ई-कॉमर्स, অনলাইন দোকান, ই-কমার্স, "online dukaan"). Found during the real-key check, when a Hindi online-shop request was typed as "other". Unit tests added.
+119. **`scripts/live-check.mjs`** drives the real page (demo, English, Hindi and Bengali analyses, a screenshot, WhatsApp copy, print and `/answer`) against any address, so the live site is checked the way a user would use it. It never reads or prints the key.
+120. **What changed hides the quote when the item's text already is the quote,** so the same words are not shown twice.

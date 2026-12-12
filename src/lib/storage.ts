@@ -49,3 +49,32 @@ export function loadJsonChecked<T>(
     return { value: null, corrupt: true };
   }
 }
+
+/* ---- Save status: lets the page say "storage is full" without setState in an effect ---- */
+
+const failedKeys = new Set<string>();
+const listeners = new Set<() => void>();
+let failedSnapshot = false;
+
+/** Save, and remember whether the last save of this key failed (e.g. storage full). */
+export function saveTracked(key: string, value: unknown): boolean {
+  const ok = saveJson(key, value);
+  const had = failedKeys.has(key);
+  if (ok) failedKeys.delete(key);
+  else failedKeys.add(key);
+  if (had !== !ok) {
+    failedSnapshot = failedKeys.size > 0;
+    for (const l of listeners) l();
+  }
+  return ok;
+}
+
+export function subscribeSaveStatus(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** True while at least one save is failing. */
+export function saveFailing(): boolean {
+  return failedSnapshot;
+}
