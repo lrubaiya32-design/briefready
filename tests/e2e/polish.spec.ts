@@ -392,3 +392,40 @@ test("first-run guidance, tooltips and readiness blockers with a jump to each", 
   await expect(page.locator(":focus")).toBeInViewport();
   expect(errors).toEqual([]);
 });
+
+test("polish: title, social preview, icons, footer, About and privacy", async ({ page, request }) => {
+  await page.goto("/");
+  await ready(page);
+  await expect(page).toHaveTitle("BriefReady: turn a vague client request into a clear brief");
+  const meta = (sel: string) => page.locator(sel).first().getAttribute("content");
+  expect(await meta('meta[name="description"]')).toContain("Confirmed");
+  expect(await meta('meta[property="og:title"]')).toContain("BriefReady");
+  expect(await meta('meta[name="twitter:card"]')).toBe("summary_large_image");
+  const og = await meta('meta[property="og:image"]');
+  expect(og).toMatch(/^https:\/\/.+\/opengraph-image/);
+  expect(await meta('meta[property="og:image:alt"]')).toContain("BriefReady");
+  // The images and icons are really served.
+  for (const path of [new URL(og!).pathname + new URL(og!).search, "/icon.svg", "/apple-icon.png"]) {
+    const res = await request.get(path);
+    expect(res.status(), path).toBe(200);
+  }
+  expect(await page.locator('link[rel="icon"]').first().getAttribute("href")).toMatch(/icon\.svg/);
+
+  const footer = page.locator("footer");
+  await expect(footer).toContainText("Team Starver");
+  await expect(footer).toContainText("Built with Gemini");
+  await expect(footer).toContainText("nothing is stored on our servers");
+  await expect(footer.getByRole("link", { name: /Source code on GitHub/ })).toHaveAttribute(
+    "href",
+    "https://github.com/lrubaiya32-design/briefready",
+  );
+  await footer.getByRole("link", { name: "About and privacy" }).click();
+  const about = page.getByRole("region", { name: "About BriefReady and your privacy" });
+  await expect(about).toBeInViewport();
+  await expect(about).toContainText("AI reads, code decides");
+  await expect(about).toContainText("No account and no sign-up");
+
+  // The answer page's share preview talks to the client, not about BriefReady.
+  await page.goto("/answer");
+  expect(await meta('meta[property="og:title"]')).toBe("Questions about your project");
+});

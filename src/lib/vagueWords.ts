@@ -212,8 +212,3 @@ export function findVagueWords(request: string, list: VagueWord[] = ALL_VAGUE_WO
   }
   return matches.sort((a, b) => a.start - b.start);
 }
-
-/** Does the text contain at least one vague phrase? */
-export function hasVagueWord(text: string): boolean {
-  return findVagueWords(text).length > 0;
-}

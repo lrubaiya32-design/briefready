@@ -60,6 +60,7 @@ import {
 } from "@/lib/workspace";
 import { FileUpload, type FileUploadHandle } from "./FileUpload";
 import { HighlightedRequest } from "./HighlightedRequest";
+import { Logo } from "./Logo";
 import { MyBriefs } from "./MyBriefs";
 import { WhatChanged } from "./WhatChanged";
 import { PrintBrief } from "./PrintBrief";
@@ -518,27 +519,37 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
       >
         <header className="flex flex-wrap items-start justify-between gap-3 print:hidden">
           <div className="flex flex-col gap-1">
-            <h1 className="text-3xl font-bold tracking-tight text-slate-900">BriefReady</h1>
+            <div className="flex items-center gap-3">
+              <Logo className="h-10 w-10 shrink-0" />
+              <h1 className="text-3xl font-bold tracking-tight text-slate-900">BriefReady</h1>
+            </div>
             <p className="text-base text-slate-700">
               Paste a vague project request. Get a clear brief: what is confirmed, what is unclear, what is
               missing, and the questions to ask your client.
             </p>
           </div>
-          {ws ? (
-            <button type="button" className={btn.secondary} onClick={startNew} disabled={loading}>
-              Start a new brief
-            </button>
-          ) : (
-            <button
-              type="button"
-              className={btn.primary}
-              onClick={() => startDemo("en")}
-              disabled={loading || !restore}
-              aria-describedby="demo-hint"
-            >
-              Try a demo
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {restore && allBriefs.length > 0 ? (
+              <a href="#my-briefs" className={btn.secondary}>
+                My briefs ({allBriefs.length})
+              </a>
+            ) : null}
+            {ws ? (
+              <button type="button" className={btn.secondary} onClick={startNew} disabled={loading}>
+                Start a new brief
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={btn.primary}
+                onClick={() => startDemo("en")}
+                disabled={loading || !restore}
+                aria-describedby="demo-hint"
+              >
+                Try a demo
+              </button>
+            )}
+          </div>
         </header>
         {!ws ? (
           <p id="demo-hint" className="-mt-3 text-sm text-slate-700 sm:text-right print:hidden">
@@ -1218,9 +1229,33 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
           />
         ) : null}
 
-        <footer className="mt-4 border-t border-slate-200 pt-4 text-xs text-slate-700 print:hidden">
-          BriefReady never treats a guess as a fact: anything the client did not say is marked Unclear or Missing.
-          Your briefs are saved only in this browser.
+        <AboutPrivacy />
+
+        <footer className="mt-2 flex flex-col gap-2 border-t border-slate-300 pt-4 text-sm text-slate-700 print:hidden">
+          <p>
+            BriefReady never treats a guess as a fact: anything the client did not say is marked Unclear or Missing.
+          </p>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span>
+              Made by <strong className="text-slate-900">Team Starver</strong>
+            </span>
+            <span aria-hidden="true">·</span>
+            <a
+              href="https://github.com/lrubaiya32-design/briefready"
+              className="text-indigo-800 underline underline-offset-2 hover:text-indigo-950"
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              Source code on GitHub<span className="sr-only"> (opens in a new tab)</span>
+            </a>
+            <span aria-hidden="true">·</span>
+            <span>Built with Gemini</span>
+            <span aria-hidden="true">·</span>
+            <a href="#about" className="text-indigo-800 underline underline-offset-2 hover:text-indigo-950">
+              About and privacy
+            </a>
+          </p>
+          <p>Privacy: nothing is stored on our servers. Your briefs stay in this browser until you delete them.</p>
         </footer>
       </div>
       {/* What "Download PDF" prints: only the clean brief. */}
@@ -1233,10 +1268,10 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
 
 function HowItWorks() {
   const steps = [
-    ["Paste or upload", "the client's message: an email, a chat, a screenshot or a PDF. English, Hindi or Bengali."],
-    ["Review", "what is Confirmed (with the client's exact words), what is Unclear and what is Missing."],
-    ["Ask your client", "copy the questions for WhatsApp or email, or send a link they can answer on their phone."],
-    ["Ready brief", "their answers update the brief. Download it as a PDF when nothing is left to confirm."],
+    ["Paste or upload", "The client's message: an email, a chat, a screenshot or a PDF. English, Hindi or Bengali."],
+    ["Review", "See what is Confirmed (with the client's exact words), what is Unclear and what is Missing."],
+    ["Ask your client", "Copy the questions for WhatsApp or email, or send a link they can answer on their phone."],
+    ["Ready brief", "Their answers update the brief. Download it as a PDF when nothing is left to confirm."],
   ];
   return (
     <section aria-labelledby="how-h" className="rounded-xl border border-slate-200 bg-white p-4 print:hidden">
@@ -1254,7 +1289,7 @@ function HowItWorks() {
             </span>
             <p className="text-sm text-slate-800">
               <span className="sr-only">Step {i + 1}: </span>
-              <strong>{title}</strong> {text}
+              <strong>{title}:</strong> {text}
             </p>
           </li>
         ))}
@@ -1711,5 +1746,49 @@ function Blockers({ blockers }: { blockers: Blocker[] }) {
         ))}
       </ul>
     </details>
+  );
+}
+
+/** What BriefReady does and what happens to your data, in plain words. */
+function AboutPrivacy() {
+  return (
+    <section
+      id="about"
+      aria-labelledby="about-h"
+      className="scroll-mt-4 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-800 shadow-sm sm:p-5 print:hidden"
+    >
+      <h2 id="about-h" className="text-lg font-semibold text-slate-900">
+        About BriefReady and your privacy
+      </h2>
+      <div className="mt-3 grid gap-5 md:grid-cols-2">
+        <div className="flex flex-col gap-2">
+          <h3 className="font-semibold text-slate-900">What it does</h3>
+          <p>
+            Freelancers and small agencies often get requests like “build a modern website quickly”. BriefReady turns
+            them into a clear brief before any work starts, so nobody builds the wrong thing.
+          </p>
+          <p>
+            <strong>AI reads, code decides.</strong> Google&apos;s Gemini reads the request and quotes the client&apos;s
+            words. Code then checks every quote word for word, finds vague words and missing decisions, orders the
+            questions and builds the brief. Anything the client did not say reads “To be confirmed”.
+          </p>
+        </div>
+        <div className="flex flex-col gap-2">
+          <h3 className="font-semibold text-slate-900">Your privacy</h3>
+          <ul className="list-disc space-y-1 pl-5">
+            <li>No account and no sign-up.</li>
+            <li>
+              The text you analyse, and any file you upload, is sent to the Google Gemini API only to be read. Nothing
+              is stored on our servers.
+            </li>
+            <li>Your briefs are saved only in this browser. “Delete all my data” in My briefs removes them.</li>
+            <li>
+              Answer links carry the questions and answers inside the link itself, so no server keeps them. Share them
+              only with your client.
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
   );
 }

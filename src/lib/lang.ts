@@ -77,7 +77,3 @@ export function detectLanguage(text: string): LangInfo {
   }
   return { lang: "en", script: "latin", hinglish: false };
 }
-
-export function isLang(v: unknown): v is Lang {
-  return typeof v === "string" && (LANGS as readonly string[]).includes(v);
-}
