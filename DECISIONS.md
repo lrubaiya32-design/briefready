@@ -141,3 +141,13 @@ The owner was not available. Each choice below was made on the most reasonable r
 86. **Broken entries are skipped one by one,** with a note, instead of the whole list being lost. If the browser's storage is full, a red notice says the latest changes are not saved and suggests deleting old briefs. This uses a small save-status store, so no React state is set inside an effect.
 87. **"Delete all my data"** removes every `briefready:*` key: briefs, versions, the open brief, the pending marker and client answer drafts. Keys of other sites are left alone. Empty state is never written back, so nothing is left behind.
 88. **Sample (demo) results are not saved** in My briefs.
+
+### Try a demo
+89. **The demo results are real AI output,** made once with `scripts/make-demo.mjs` against a local server with the key, and bundled as JSON. "Try a demo" shows them at once, with no API call, no key and no waiting, so judges see a full result even if Gemini is slow or over quota. A unit test checks the promises in the bundled data: every Confirmed quote is found in the request, unknowns read "To be confirmed", and the questions are in the request's language.
+90. **Four samples:** an English client email, a Hindi message, a Bengali message, and a chat screenshot (shown next to the text read from it). "Try a demo" opens the English one; the sample banner offers the others and "Paste your own request".
+91. **Samples are clearly labelled** "Sample result — paste your own request to analyse it live" and are not saved in My briefs. Analysing your own text replaces the sample with a live result.
+92. **The data loads on demand** (a separate chunk of about 30 KB), so the first page load stays light.
+
+### Found while making the demo
+93. **Garbled AI text guard:** once, the question writer returned Bengali as UTF-8 bytes read as Latin-1 ("à¦ª…"), with a few bytes lost. Code now repairs strings that decode cleanly, at the AI boundary (`textRepair.ts`, used by `parseAiJson`). A question that is still garbled is replaced by the template question, and a garbled item label by its verified quote. Garbled text is never shown.
+94. **Focus after an update now waits for the render:** moving focus to "Review" with `requestAnimationFrame` after an `await` could run before React rendered the update, so focus was sometimes lost. Focus requests now run in an effect after the commit.

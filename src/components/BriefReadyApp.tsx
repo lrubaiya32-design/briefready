@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { importAnswers } from "@/lib/answerImport";
 import {
@@ -29,6 +30,7 @@ import {
   DONT_KNOW_TEXT,
   type AnswersPayload,
 } from "@/lib/clientLink";
+import { DEMO_IDS, DEMO_IMAGE, DEMO_LABELS, loadDemo, type DemoId } from "@/lib/demo";
 import { formatBrief, formatChecklist, formatItems, formatQuestions, toMarkdown } from "@/lib/format";
 import { LANG_LABELS, LANGS, type Lang } from "@/lib/lang";
 import { rederive } from "@/lib/pipeline";
@@ -152,6 +154,22 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const incomingRef = useRef<HTMLHeadingElement>(null);
   const fileUpload = useRef<FileUploadHandle>(null);
+  /**
+   * Where keyboard focus goes once the next render is on screen. An effect runs
+   * after the commit, so the target exists (a requestAnimationFrame could run
+   * before React rendered an update made after an await).
+   */
+  const focusNext = useRef<"results" | "input" | "incoming" | null>(null);
+  function focusAfterRender(target: "results" | "input" | "incoming") {
+    focusNext.current = target;
+  }
+  useEffect(() => {
+    const target = focusNext.current;
+    if (!target) return;
+    focusNext.current = null;
+    const el = { results: resultsHeading, input: inputRef, incoming: incomingRef }[target].current;
+    el?.focus();
+  });
   const inputId = useId();
   const counterId = useId();
   const privacyId = useId();
@@ -203,7 +221,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
       if (!next) return;
       setIncoming(next);
       clearHash();
-      requestAnimationFrame(() => incomingRef.current?.focus());
+      focusNext.current = "incoming";
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -260,7 +278,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
       setPhase({ kind: "idle" });
       setImportNote(null);
       if (what === "reply") setReply("");
-      requestAnimationFrame(() => resultsHeading.current?.focus());
+      focusAfterRender("results");
     } catch (err) {
       // Refresh or close mid-way: keep the pending marker so the next load can offer a re-run.
       if (leaving.current) return;
@@ -288,7 +306,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
     setReply("");
     setImportNote(null);
     setPhase({ kind: "idle" });
-    requestAnimationFrame(() => inputRef.current?.focus());
+    focusAfterRender("input");
   }
 
   /* ---- My briefs ---- */
@@ -301,7 +319,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
     setReply("");
     setImportNote(null);
     setPhase({ kind: "idle" });
-    requestAnimationFrame(() => resultsHeading.current?.focus());
+    focusAfterRender("results");
   }
   function renameOne(id: string, title: string) {
     if (id === ws?.briefId) setWs((w) => (w ? { ...w, title: title.trim().slice(0, 200) } : w));
@@ -320,6 +338,24 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
       setImportNote(null);
     }
   }
+  /* ---- Try a demo: bundled sample results, no AI call ---- */
+  async function startDemo(id: DemoId) {
+    if (loading) return;
+    try {
+      const sample = await loadDemo(id);
+      keepOpenBrief();
+      setWsRaw(sample);
+      setInput(sample.analysis.request);
+      setReply("");
+      setImportNote(null);
+      setIncoming(null);
+      setPhase({ kind: "idle" });
+      focusAfterRender("results");
+    } catch {
+      setPhase({ kind: "error", message: "The sample could not be loaded. Please refresh the page and try again." });
+    }
+  }
+
   function deleteAllData() {
     try {
       clearAllData(window.localStorage);
@@ -338,7 +374,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
     setBriefsSkipped(0);
     setPhase({ kind: "idle" });
     setDataCleared(true);
-    requestAnimationFrame(() => inputRef.current?.focus());
+    focusAfterRender("input");
   }
 
   /* ---- code-only re-checks (no AI call) ---- */
@@ -387,7 +423,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
       setImportNote(parts.filter(Boolean).join(" "));
     }
     setIncoming(null);
-    requestAnimationFrame(() => resultsHeading.current?.focus());
+    focusAfterRender("results");
   }
 
   function submitReply() {
@@ -403,7 +439,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
       const r = decodeAnswers(link.encoded);
       setIncoming(r.ok ? { kind: "answers", payload: r.data } : { kind: "error", message: LINK_ERROR_MESSAGES[r.error] });
       setReply("");
-      requestAnimationFrame(() => incomingRef.current?.focus());
+      focusAfterRender("incoming");
       return;
     }
     if (ws) void analyse(combineReply(ws.analysis.request, reply), "reply");
@@ -465,8 +501,23 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
           <button type="button" className={btn.secondary} onClick={startNew} disabled={loading}>
             Start a new brief
           </button>
-        ) : null}
+        ) : (
+          <button
+            type="button"
+            className={btn.primary}
+            onClick={() => startDemo("en")}
+            disabled={loading || !restore}
+            aria-describedby="demo-hint"
+          >
+            Try a demo
+          </button>
+        )}
       </header>
+      {!ws ? (
+        <p id="demo-hint" className="-mt-3 text-sm text-slate-700 sm:text-right print:hidden">
+          No typing needed: see a finished result at once.
+        </p>
+      ) : null}
 
       {demoMode ? (
         <div
@@ -674,6 +725,28 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
             <h2 ref={resultsHeading} tabIndex={-1} className="text-2xl font-bold text-slate-900 focus:outline-none">
               Review
             </h2>
+            {ws.sample ? (
+              <div
+                className="flex flex-col gap-2 rounded-md border-2 border-indigo-300 bg-indigo-50 px-3 py-2 text-sm text-indigo-950 print:hidden"
+                data-testid="sample-banner"
+              >
+                <p>
+                  <strong>Sample result — paste your own request to analyse it live.</strong> This is a real result,
+                  made earlier by the same AI and checks, and shown instantly.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span>Other samples:</span>
+                  {DEMO_IDS.filter((d) => d !== ws.sample?.id).map((d) => (
+                    <button key={d} type="button" className={btn.secondary} onClick={() => startDemo(d)} disabled={loading}>
+                      {DEMO_LABELS[d]}
+                    </button>
+                  ))}
+                  <button type="button" className={btn.primary} onClick={startNew} disabled={loading}>
+                    Paste your own request
+                  </button>
+                </div>
+              </div>
+            ) : null}
             {importNote ? (
               <Notice tone="ok" onClose={() => setImportNote(null)}>
                 <span data-testid="import-note">{importNote}</span>
@@ -720,6 +793,20 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
 
           <div className="grid gap-5 lg:grid-cols-2">
             <Card title="Original request" headingLevel={3} description="Quoted phrases are highlighted.">
+              {ws.sample?.image ? (
+                <figure className="mb-3 flex flex-col gap-1">
+                  <Image
+                    src={DEMO_IMAGE.src}
+                    width={DEMO_IMAGE.width}
+                    height={DEMO_IMAGE.height}
+                    alt={DEMO_IMAGE.alt}
+                    className="h-auto w-full max-w-xs rounded-md border border-slate-200"
+                  />
+                  <figcaption className="text-xs text-slate-700">
+                    The uploaded screenshot. The text below was read from it.
+                  </figcaption>
+                </figure>
+              ) : null}
               <div lang={ws.analysis.language}>
                 <HighlightedRequest
                   request={ws.analysis.request}
@@ -1013,7 +1100,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
                           archiveCurrent();
                           setWs(ws ? { ...v.workspace, briefId: ws.briefId } : withBriefId(v.workspace));
                           setVersions((list) => list.filter((x) => x.id !== v.id));
-                          requestAnimationFrame(() => resultsHeading.current?.focus());
+                          focusAfterRender("results");
                         }}
                       >
                         Restore

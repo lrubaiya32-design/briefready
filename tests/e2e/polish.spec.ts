@@ -127,3 +127,48 @@ test("broken saved briefs are skipped with a note; full storage is reported", as
   await analyse(page, "Build a modern website quickly");
   await expect(page.getByText("Browser storage is full")).toBeVisible();
 });
+
+test("Try a demo: instant sample results in English, Hindi, Bengali and a screenshot, with no AI call", async ({ page }) => {
+  const errors = trackConsole(page);
+  let apiCalls = 0;
+  page.on("request", (r) => {
+    if (r.url().includes("/api/")) apiCalls++;
+  });
+  await page.goto("/");
+  await ready(page);
+  await page.getByRole("button", { name: "Try a demo" }).click();
+
+  const banner = page.getByTestId("sample-banner");
+  await expect(banner).toContainText("Sample result — paste your own request to analyse it live");
+  await expect(page.getByRole("heading", { name: "Review", level: 2 })).toBeFocused();
+  await expect(page.getByTestId("group-confirmed")).toContainText("£1,500");
+  await expect(page.getByTestId("group-unclear")).toContainText('"clean"');
+  await expect(page.getByTestId("brief")).toContainText("To be confirmed");
+
+  await banner.getByRole("button", { name: "Hindi message" }).click();
+  await expect(page.getByTestId("group-confirmed")).toContainText("₹20,000");
+  await expect(page.getByTestId("questions")).toContainText(/[ऀ-ॿ]/);
+
+  await banner.getByRole("button", { name: "Bengali message" }).click();
+  await expect(page.getByTestId("group-confirmed")).toContainText("১৫০০০ টাকা");
+  await expect(page.getByTestId("questions")).toContainText(/[ঀ-৿]/);
+
+  await banner.getByRole("button", { name: "Chat screenshot" }).click();
+  const img = page.getByRole("img", { name: /Chat screenshot from Priya/ });
+  await expect(img).toBeVisible();
+  await img.scrollIntoViewIfNeeded();
+  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+  await expect(page.getByTestId("group-confirmed")).toContainText("$800");
+
+  // Samples are not saved as the user's own briefs, and nothing called the server.
+  await expect(page.getByTestId("my-briefs")).toContainText("No saved briefs yet");
+  expect(apiCalls).toBe(0);
+
+  // "Paste your own request" starts fresh; a real analysis is not a sample.
+  await banner.getByRole("button", { name: "Paste your own request" }).click();
+  await expect(page.getByLabel("Client request")).toBeFocused();
+  await analyse(page, "Build a modern website quickly");
+  await expect(page.getByTestId("sample-banner")).toHaveCount(0);
+  await expect(page.getByTestId("my-briefs").getByTestId("brief-entry")).toHaveCount(1);
+  expect(errors).toEqual([]);
+});

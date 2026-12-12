@@ -1,0 +1,352 @@
+{
+  "mode": "ai",
+  "request": "Hi there,\n\nWe run a small bakery and need a website with 5 pages (home, menu, about, contact and orders). It should have a contact form and online ordering. We will send you the photos and menu text next week.\n\nPlease use our existing logo. Budget is £1,500 and we'd love it live by March 14. Something clean and professional!\n\nThanks,\nSam",
+  "projectType": "website",
+  "typeSource": "keywords",
+  "typeKeywords": [
+    "website"
+  ],
+  "language": "en",
+  "questionLang": "en",
+  "stated": [
+    {
+      "kind": "deliverable",
+      "text": "Website",
+      "quote": "website"
+    },
+    {
+      "kind": "quantity",
+      "text": "5 pages",
+      "quote": "5 pages"
+    },
+    {
+      "kind": "page",
+      "text": "Home page",
+      "quote": "home"
+    },
+    {
+      "kind": "page",
+      "text": "Menu page",
+      "quote": "menu"
+    },
+    {
+      "kind": "page",
+      "text": "About page",
+      "quote": "about"
+    },
+    {
+      "kind": "page",
+      "text": "Contact page",
+      "quote": "contact"
+    },
+    {
+      "kind": "page",
+      "text": "Orders page",
+      "quote": "orders"
+    },
+    {
+      "kind": "feature",
+      "text": "Contact form",
+      "quote": "contact form"
+    },
+    {
+      "kind": "feature",
+      "text": "Online ordering feature",
+      "quote": "online ordering"
+    },
+    {
+      "kind": "responsibility",
+      "text": "Client will provide photos and menu text",
+      "quote": "We will send you the photos and menu text next week"
+    },
+    {
+      "kind": "design",
+      "text": "Use existing logo",
+      "quote": "our existing logo"
+    },
+    {
+      "kind": "budget",
+      "text": "Budget is £1,500",
+      "quote": "£1,500"
+    },
+    {
+      "kind": "date",
+      "text": "Deadline of March 14",
+      "quote": "March 14"
+    }
+  ],
+  "confirmed": [
+    {
+      "id": "c1",
+      "status": "confirmed",
+      "topic": "deliverable",
+      "text": "Website",
+      "quote": "website"
+    },
+    {
+      "id": "c2",
+      "status": "confirmed",
+      "topic": "pages",
+      "text": "5 pages",
+      "quote": "5 pages"
+    },
+    {
+      "id": "c3",
+      "status": "confirmed",
+      "topic": "pages",
+      "text": "Home page",
+      "quote": "home"
+    },
+    {
+      "id": "c4",
+      "status": "confirmed",
+      "topic": "pages",
+      "text": "Menu page",
+      "quote": "menu"
+    },
+    {
+      "id": "c5",
+      "status": "confirmed",
+      "topic": "pages",
+      "text": "About page",
+      "quote": "about"
+    },
+    {
+      "id": "c6",
+      "status": "confirmed",
+      "topic": "pages",
+      "text": "Contact page",
+      "quote": "contact"
+    },
+    {
+      "id": "c7",
+      "status": "confirmed",
+      "topic": "pages",
+      "text": "Orders page",
+      "quote": "orders"
+    },
+    {
+      "id": "c8",
+      "status": "confirmed",
+      "topic": "features",
+      "text": "Contact form",
+      "quote": "contact form"
+    },
+    {
+      "id": "c9",
+      "status": "confirmed",
+      "topic": "features",
+      "text": "Online ordering feature",
+      "quote": "online ordering"
+    },
+    {
+      "id": "c10",
+      "status": "confirmed",
+      "topic": "content",
+      "text": "Client will provide photos and menu text",
+      "quote": "We will send you the photos and menu text next week"
+    },
+    {
+      "id": "c11",
+      "status": "confirmed",
+      "topic": "design",
+      "text": "Use existing logo",
+      "quote": "our existing logo"
+    },
+    {
+      "id": "c12",
+      "status": "confirmed",
+      "topic": "budget",
+      "text": "Budget is £1,500",
+      "quote": "£1,500"
+    },
+    {
+      "id": "c13",
+      "status": "confirmed",
+      "topic": "deadline",
+      "text": "Deadline of March 14",
+      "quote": "March 14"
+    }
+  ],
+  "unclear": [
+    {
+      "id": "u1",
+      "status": "unclear",
+      "topic": "design",
+      "text": "\"clean\" is vague. No concrete style is described.",
+      "quote": "clean"
+    },
+    {
+      "id": "u2",
+      "status": "unclear",
+      "topic": "design",
+      "text": "\"professional\" is vague. No concrete style or standard is described.",
+      "quote": "professional"
+    }
+  ],
+  "missing": [
+    {
+      "id": "m-done",
+      "status": "missing",
+      "topic": "done",
+      "text": "Definition of done: Nothing says what counts as finished or how the work is accepted."
+    },
+    {
+      "id": "m-audience",
+      "status": "missing",
+      "topic": "audience",
+      "text": "Target audience: The target audience or users are not described."
+    },
+    {
+      "id": "m-platform",
+      "status": "missing",
+      "topic": "platform",
+      "text": "Hosting, domain and platform: No platform, hosting or technology constraints are given."
+    }
+  ],
+  "questions": [
+    {
+      "id": "q-done",
+      "topic": "done",
+      "itemIds": [
+        "m-done"
+      ],
+      "text": "What criteria or sign-off steps will we use to consider this project completely finished?"
+    },
+    {
+      "id": "q-audience",
+      "topic": "audience",
+      "itemIds": [
+        "m-audience"
+      ],
+      "text": "Who is your primary target audience or ideal customer for the bakery and website?"
+    },
+    {
+      "id": "q-design",
+      "topic": "design",
+      "itemIds": [
+        "u1",
+        "u2"
+      ],
+      "text": "What does \"clean\" and \"professional\" mean to you in concrete terms, and do you have examples of styles you like?"
+    },
+    {
+      "id": "q-platform",
+      "topic": "platform",
+      "itemIds": [
+        "m-platform"
+      ],
+      "text": "Do you already have a domain, hosting provider, or preferred platform for the website?"
+    }
+  ],
+  "brief": [
+    {
+      "topic": "deadline",
+      "label": "Deadline",
+      "value": "March 14",
+      "confirmed": true
+    },
+    {
+      "topic": "done",
+      "label": "Definition of done",
+      "value": "To be confirmed",
+      "confirmed": false
+    },
+    {
+      "topic": "deliverable",
+      "label": "Type of deliverable",
+      "value": "website",
+      "confirmed": true
+    },
+    {
+      "topic": "pages",
+      "label": "Pages / screens",
+      "value": "5 pages; home; menu; about; contact; orders",
+      "confirmed": true
+    },
+    {
+      "topic": "features",
+      "label": "Main features",
+      "value": "contact form; online ordering",
+      "confirmed": true
+    },
+    {
+      "topic": "content",
+      "label": "Who provides content",
+      "value": "We will send you the photos and menu text next week",
+      "confirmed": true
+    },
+    {
+      "topic": "audience",
+      "label": "Target audience",
+      "value": "To be confirmed",
+      "confirmed": false
+    },
+    {
+      "topic": "design",
+      "label": "Design / branding",
+      "value": "our existing logo",
+      "confirmed": true
+    },
+    {
+      "topic": "platform",
+      "label": "Hosting, domain and platform",
+      "value": "To be confirmed",
+      "confirmed": false
+    },
+    {
+      "topic": "budget",
+      "label": "Budget",
+      "value": "£1,500",
+      "confirmed": true
+    }
+  ],
+  "checklist": [
+    {
+      "id": "k-deadline",
+      "text": "Deadline: March 14",
+      "done": true
+    },
+    {
+      "id": "k-done",
+      "text": "Definition of done: To be confirmed",
+      "done": false
+    },
+    {
+      "id": "k-deliverable",
+      "text": "Type of deliverable: website",
+      "done": true
+    },
+    {
+      "id": "k-pages",
+      "text": "Pages / screens: 5 pages; home; menu; about; contact; orders",
+      "done": true
+    },
+    {
+      "id": "k-features",
+      "text": "Main features: contact form; online ordering",
+      "done": true
+    },
+    {
+      "id": "k-content",
+      "text": "Who provides content: We will send you the photos and menu text next week",
+      "done": true
+    },
+    {
+      "id": "k-audience",
+      "text": "Target audience: To be confirmed",
+      "done": false
+    },
+    {
+      "id": "k-design",
+      "text": "Design / branding: our existing logo",
+      "done": true
+    },
+    {
+      "id": "k-platform",
+      "text": "Hosting, domain and platform: To be confirmed",
+      "done": false
+    }
+  ],
+  "rejectedCount": 0
+}
