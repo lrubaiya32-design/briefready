@@ -129,3 +129,15 @@ The owner was not available. Each choice below was made on the most reasonable r
 ### Testing
 79. **Vitest start-up flake (item 45), better understood but not solved:** for up to about a minute after a test file is created or changed, Vitest on this Windows machine can fail every suite in that run with "reading 'config'" / "failed to find the current suite" before any test code runs. It then clears by itself without any change, and the same files pass on every later run. Seen with both the forks and threads pools. Turning off the on-disk module cache (`fsModuleCache: false`) and using `pool: "threads"` made it rarer but did not remove it. It never involves a real test failure, so no test was changed. If it happens: wait a moment and run `npm test` again.
 80. **The Playwright expect timeout was raised to 15s:** the first analyses on a cold server, with several workers in parallel, sometimes took more than 5s.
+
+## Polish for final judging (branch `polish`)
+
+### My briefs
+81. **Every analysed brief is saved in this browser** under `briefready:v1:briefs` (at most 40, newest first). There are no accounts and no database, and nothing goes to our server. The open brief's latest state is merged into the list as it changes, so the list never lags behind.
+82. **Each brief has an id, a name, and created/changed dates.** Briefs saved before this version have no id; they get one when they load, so old data still opens.
+83. **"Analyse" on an open brief updates that brief** (the old result is kept under "Previous versions"). "Start a new brief" starts a new one, and the old brief stays in My briefs. Previous versions are shown only for the open brief; old versions without an id are always shown.
+84. **The automatic name** is the first meaningful line of the request, skipping greetings such as "Hi there,". The confirmed deliverable ("website") was too vague to tell briefs apart. The client-link project name now defaults to this name.
+85. **Duplicate does not copy the answer link,** so answers sent back match exactly one brief. Delete asks first ("Yes, delete" / "Keep it"); deleting the open brief closes it and removes its versions.
+86. **Broken entries are skipped one by one,** with a note, instead of the whole list being lost. If the browser's storage is full, a red notice says the latest changes are not saved and suggests deleting old briefs. This uses a small save-status store, so no React state is set inside an effect.
+87. **"Delete all my data"** removes every `briefready:*` key: briefs, versions, the open brief, the pending marker and client answer drafts. Keys of other sites are left alone. Empty state is never written back, so nothing is left behind.
+88. **Sample (demo) results are not saved** in My briefs.

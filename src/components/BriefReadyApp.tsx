@@ -1,7 +1,19 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { importAnswers } from "@/lib/answerImport";
+import {
+  BRIEFS_KEY,
+  briefTitle,
+  clearAllData,
+  deleteBrief,
+  duplicateBrief,
+  entryFrom,
+  parseBriefs,
+  renameBrief,
+  upsertBrief,
+  type BriefEntry,
+} from "@/lib/briefs";
 import { ApiError, requestAnalysis, type AnalyseOptions } from "@/lib/apiClient";
 import {
   answersAsText,
@@ -23,7 +35,7 @@ import { rederive } from "@/lib/pipeline";
 import { computeReadiness } from "@/lib/readiness";
 import { SAMPLES } from "@/lib/samples";
 import { MAX_INPUT_CHARS, type ReviewItem } from "@/lib/schemas";
-import { loadJson, loadJsonChecked, removeKey, saveJson } from "@/lib/storage";
+import { loadJson, loadJsonChecked, removeKey, saveFailing, saveJson, saveTracked, subscribeSaveStatus } from "@/lib/storage";
 import { PROJECT_TYPE_LABELS, PROJECT_TYPES, requiredTopics, type ProjectType } from "@/lib/topics";
 import {
   combineReply,
@@ -31,8 +43,10 @@ import {
   parsePending,
   parseSaved,
   parseVersions,
+  reanalysed,
   replaceAnalysis,
   STORAGE_KEYS,
+  withBriefId,
   workspaceFrom,
   type Pending,
   type Version,
@@ -40,6 +54,7 @@ import {
 } from "@/lib/workspace";
 import { FileUpload, type FileUploadHandle } from "./FileUpload";
 import { HighlightedRequest } from "./HighlightedRequest";
+import { MyBriefs } from "./MyBriefs";
 import { btn, Card, CopyButton, EditableRow, StatusBadge, WarningIcon, type Status } from "./ui";
 
 type What = "analyse" | "reply";
@@ -47,6 +62,9 @@ type Phase =
   | { kind: "idle" }
   | { kind: "loading"; what: What; startedAt: number }
   | { kind: "error"; message: string; detail?: string; retry?: { text: string; what: What } };
+
+/** Where answers for a brief that is not open were found. */
+type AnswerTarget = { kind: "version"; id: string } | { kind: "brief"; input: string };
 
 type Incoming = { kind: "answers"; payload: AnswersPayload } | { kind: "error"; message: string } | null;
 
@@ -96,10 +114,28 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
   const [savedVersions] = useState(() =>
     restore ? loadJsonChecked(STORAGE_KEYS.versions, parseVersions) : { value: null, corrupt: false },
   );
+  const [savedBriefs] = useState(() =>
+    restore ? loadJsonChecked(BRIEFS_KEY, parseBriefs) : { value: null, corrupt: false },
+  );
   const [input, setInput] = useState(() => saved.value?.input ?? "");
-  const [ws, setWs] = useState<Workspace | null>(() => saved.value?.workspace ?? null);
+  const [ws, setWsRaw] = useState<Workspace | null>(() =>
+    saved.value?.workspace ? withBriefId(saved.value.workspace) : null,
+  );
+  /** Every change to the open brief is stamped, so "My briefs" can show when it last changed. */
+  const setWs: React.Dispatch<React.SetStateAction<Workspace | null>> = useCallback((u) => {
+    setWsRaw((prev) => {
+      const next = typeof u === "function" ? u(prev) : u;
+      return next && next !== prev ? { ...next, updatedAt: new Date().toISOString() } : next;
+    });
+  }, []);
+  /** Saved briefs other than changes to the open one (those are merged in below). */
+  const [briefs, setBriefs] = useState<BriefEntry[]>(() => savedBriefs.value?.briefs ?? []);
   const [versions, setVersions] = useState<Version[]>(() => savedVersions.value ?? []);
   const [storageReset, setStorageReset] = useState(() => saved.corrupt || savedVersions.corrupt);
+  const [briefsSkipped, setBriefsSkipped] = useState(
+    () => (savedBriefs.corrupt ? 1 : 0) + (savedBriefs.value?.skipped ?? 0),
+  );
+  const storageFull = useSyncExternalStore(subscribeSaveStatus, saveFailing, () => false);
   const [interrupted, setInterrupted] = useState<Pending | null>(() =>
     restore ? loadJson(STORAGE_KEYS.pending, parsePending) : null,
   );
@@ -108,6 +144,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
   const [replyError, setReplyError] = useState<string | null>(null);
   const [incoming, setIncoming] = useState<Incoming>(() => (restore ? incomingFromHash() : null));
   const [importNote, setImportNote] = useState<string | null>(null);
+  const [dataCleared, setDataCleared] = useState(false);
   const inFlight = useRef(false);
   /** True once the page is being left: an aborted request then is not an error. */
   const leaving = useRef(false);
@@ -120,15 +157,29 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
   const privacyId = useId();
   const replyId = useId();
 
+  /** The saved list with the open brief's latest state merged in (samples are not saved). */
+  const allBriefs = useMemo(
+    () => (ws && !ws.sample ? upsertBrief(briefs, entryFrom(ws, input)) : briefs),
+    [briefs, ws, input],
+  );
+
   /* ---- persist (only the restored, client-side instance writes) ---- */
   useEffect(() => {
     if (!restore) return;
-    saveJson(STORAGE_KEYS.current, { input, workspace: ws });
+    // Nothing to keep: leave no key behind (so "Delete all my data" really leaves nothing).
+    if (!ws && !input) removeKey(STORAGE_KEYS.current);
+    else saveTracked(STORAGE_KEYS.current, { input, workspace: ws });
   }, [input, ws, restore]);
   useEffect(() => {
     if (!restore) return;
-    saveJson(STORAGE_KEYS.versions, versions);
+    if (versions.length === 0) removeKey(STORAGE_KEYS.versions);
+    else saveTracked(STORAGE_KEYS.versions, versions);
   }, [versions, restore]);
+  useEffect(() => {
+    if (!restore) return;
+    if (allBriefs.length === 0) removeKey(BRIEFS_KEY);
+    else saveTracked(BRIEFS_KEY, allBriefs);
+  }, [allBriefs, restore]);
 
   useEffect(() => {
     const onLeave = () => {
@@ -189,6 +240,8 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
     setPhase({ kind: "loading", what, startedAt });
     saveJson(STORAGE_KEYS.pending, { text, what, startedAt });
     const base = what === "reply" ? ws : null;
+    // Analysing again while one of your briefs is open updates that brief (the old result is kept as a version).
+    const same = what === "analyse" && ws && !ws.sample ? ws : null;
     const opts: AnalyseOptions = base
       ? {
           projectType: base.analysis.typeSource === "user" ? base.analysis.projectType : undefined,
@@ -198,7 +251,12 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
     try {
       const analysis = await requestAnalysis(text, opts);
       archiveCurrent();
-      setWs(base ? replaceAnalysis(base, analysis) : workspaceFrom(analysis));
+      if (base) setWs({ ...replaceAnalysis(base, analysis), sample: null });
+      else if (same) setWs(reanalysed(same, analysis));
+      else {
+        setBriefs(allBriefs);
+        setWs(workspaceFrom(analysis));
+      }
       setPhase({ kind: "idle" });
       setImportNote(null);
       if (what === "reply") setReply("");
@@ -218,13 +276,68 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
     }
   }
 
+  /** Keep the open brief in "My briefs" before another one is opened (or none). */
+  function keepOpenBrief() {
+    setBriefs(allBriefs);
+  }
+
   function startNew() {
-    archiveCurrent();
+    keepOpenBrief();
     setWs(null);
     setInput("");
     setReply("");
     setImportNote(null);
     setPhase({ kind: "idle" });
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }
+
+  /* ---- My briefs ---- */
+  function openBrief(id: string) {
+    const entry = allBriefs.find((b) => b.id === id);
+    if (!entry || id === ws?.briefId) return;
+    keepOpenBrief();
+    setWsRaw(entry.workspace);
+    setInput(entry.input);
+    setReply("");
+    setImportNote(null);
+    setPhase({ kind: "idle" });
+    requestAnimationFrame(() => resultsHeading.current?.focus());
+  }
+  function renameOne(id: string, title: string) {
+    if (id === ws?.briefId) setWs((w) => (w ? { ...w, title: title.trim().slice(0, 200) } : w));
+    else setBriefs(renameBrief(allBriefs, id, title, new Date().toISOString()));
+  }
+  function duplicateOne(id: string) {
+    setBriefs(duplicateBrief(allBriefs, id, new Date().toISOString()).list);
+  }
+  function deleteOne(id: string) {
+    setBriefs(deleteBrief(allBriefs, id));
+    setVersions((list) => list.filter((v) => v.workspace.briefId !== id));
+    if (id === ws?.briefId) {
+      setWsRaw(null);
+      setInput("");
+      setReply("");
+      setImportNote(null);
+    }
+  }
+  function deleteAllData() {
+    try {
+      clearAllData(window.localStorage);
+    } catch {
+      /* storage blocked: nothing to delete */
+    }
+    setBriefs([]);
+    setVersions([]);
+    setWsRaw(null);
+    setInput("");
+    setReply("");
+    setImportNote(null);
+    setInterrupted(null);
+    setIncoming(null);
+    setStorageReset(false);
+    setBriefsSkipped(0);
+    setPhase({ kind: "idle" });
+    setDataCleared(true);
     requestAnimationFrame(() => inputRef.current?.focus());
   }
 
@@ -240,17 +353,23 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
   }
 
   /* ---- client answers ---- */
-  function applyAnswers(target: Workspace, payload: AnswersPayload, fromVersion?: string) {
+  function applyAnswers(target: Workspace, payload: AnswersPayload, from?: AnswerTarget) {
+    const fromVersion = from?.kind === "version" ? from.id : undefined;
+    const switching = !!from;
+    if (switching) {
+      keepOpenBrief();
+      if (from.kind === "brief") setInput(from.input);
+    }
     const r = importAnswers(target.analysis, payload, target.importedAnswerIds, target.questions);
     if (r.alreadyImported) {
-      if (fromVersion) {
-        archiveCurrent();
-        setWs(target);
-        setVersions((list) => list.filter((x) => x.id !== fromVersion));
+      if (switching) {
+        if (fromVersion) archiveCurrent();
+        setWsRaw(target);
+        if (fromVersion) setVersions((list) => list.filter((x) => x.id !== fromVersion));
       }
       setImportNote("These answers were already added to this brief. Nothing changed.");
     } else {
-      if (ws) archiveCurrent();
+      if (ws && !(from?.kind === "brief")) archiveCurrent();
       if (fromVersion) setVersions((list) => list.filter((x) => x.id !== fromVersion));
       const next =
         r.added > 0
@@ -295,6 +414,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
     setWs((w) => (w ? { ...w, [key]: fn(w[key]) } : w));
   }
 
+  const shownVersions = versions.filter((v) => !v.workspace.briefId || v.workspace.briefId === ws?.briefId);
   const replyHasLink = findLinkInText(reply).kind !== "none";
   const replyCombined = ws ? combineReply(ws.analysis.request, reply) : "";
   const replyTooLong = !replyHasLink && replyCombined.length > MAX_INPUT_CHARS;
@@ -364,6 +484,23 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
       {storageReset ? (
         <Notice tone="warn" onClose={() => setStorageReset(false)}>
           Saved work in this browser could not be read, so BriefReady started fresh.
+        </Notice>
+      ) : null}
+
+      {storageFull ? (
+        <div role="alert" className="rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-900 print:hidden">
+          <strong>Browser storage is full:</strong> your latest changes are not saved. Delete old briefs in “My
+          briefs” to make room.
+        </div>
+      ) : null}
+      {briefsSkipped > 0 ? (
+        <Notice tone="warn" onClose={() => setBriefsSkipped(0)}>
+          Some saved briefs could not be read and were skipped.
+        </Notice>
+      ) : null}
+      {dataCleared ? (
+        <Notice tone="ok" onClose={() => setDataCleared(false)}>
+          All BriefReady data was deleted from this browser.
         </Notice>
       ) : null}
 
@@ -522,6 +659,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
               payload={incoming.payload}
               ws={ws}
               versions={versions}
+              briefs={allBriefs}
               onImport={applyAnswers}
               onClose={() => setIncoming(null)}
             />
@@ -845,11 +983,11 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
         </div>
       ) : null}
 
-      {versions.length > 0 ? (
+      {shownVersions.length > 0 ? (
         <div className="print:hidden">
           <Card title="Previous versions" description="Saved in this browser only.">
             <ul className="flex flex-col gap-2">
-              {versions.map((v) => {
+              {shownVersions.map((v) => {
                 const r = computeReadiness(
                   v.workspace.missing.length,
                   v.workspace.unclear.length,
@@ -873,7 +1011,7 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
                         className={btn.small}
                         onClick={() => {
                           archiveCurrent();
-                          setWs(v.workspace);
+                          setWs(ws ? { ...v.workspace, briefId: ws.briefId } : withBriefId(v.workspace));
                           setVersions((list) => list.filter((x) => x.id !== v.id));
                           requestAnimationFrame(() => resultsHeading.current?.focus());
                         }}
@@ -894,6 +1032,19 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
             </ul>
           </Card>
         </div>
+      ) : null}
+
+      {restore ? (
+        <MyBriefs
+          briefs={allBriefs}
+          openId={ws && !ws.sample ? ws.briefId : null}
+          disabled={loading}
+          onOpen={openBrief}
+          onRename={renameOne}
+          onDuplicate={duplicateOne}
+          onDelete={deleteOne}
+          onDeleteAll={deleteAllData}
+        />
       ) : null}
 
       <footer className="mt-4 border-t border-slate-200 pt-4 text-xs text-slate-700 print:hidden">
@@ -1061,13 +1212,6 @@ function Settings({
   );
 }
 
-function defaultTitle(ws: Workspace): string {
-  const deliverable = ws.brief.find((f) => f.topic === "deliverable" && f.confirmed)?.value;
-  if (deliverable) return deliverable;
-  const first = ws.analysis.request.split("\n").find((l) => l.trim()) ?? "";
-  return first.trim().slice(0, 60);
-}
-
 function ClientLinkPanel({
   ws,
   setWs,
@@ -1078,7 +1222,7 @@ function ClientLinkPanel({
   const titleId = useId();
   const linkId = useId();
   const cl = ws.clientLink;
-  const title = cl?.title ?? defaultTitle(ws);
+  const title = cl?.title ?? briefTitle(ws);
   const lang = ws.analysis.questionLang;
   const link =
     cl && ws.questions.length
@@ -1194,17 +1338,27 @@ function IncomingAnswers({
   payload,
   ws,
   versions,
+  briefs,
   onImport,
   onClose,
 }: {
   payload: AnswersPayload;
   ws: Workspace | null;
   versions: Version[];
-  onImport: (target: Workspace, payload: AnswersPayload, fromVersion?: string) => void;
+  briefs: BriefEntry[];
+  onImport: (target: Workspace, payload: AnswersPayload, from?: AnswerTarget) => void;
   onClose: () => void;
 }) {
   const matchesCurrent = ws?.clientLink?.id === payload.id;
-  const older = matchesCurrent ? undefined : versions.find((v) => v.workspace.clientLink?.id === payload.id);
+  // A saved brief first (its latest state), else an older version of one.
+  const savedBrief = matchesCurrent ? undefined : briefs.find((b) => b.workspace.clientLink?.id === payload.id);
+  const savedVersion =
+    matchesCurrent || savedBrief ? undefined : versions.find((v) => v.workspace.clientLink?.id === payload.id);
+  const older: { workspace: Workspace; from: AnswerTarget } | undefined = savedBrief
+    ? { workspace: savedBrief.workspace, from: { kind: "brief", input: savedBrief.input } }
+    : savedVersion
+      ? { workspace: withBriefId(savedVersion.workspace), from: { kind: "version", id: savedVersion.id } }
+      : undefined;
   const answered = payload.answers.filter((a) => a.answer !== null).length;
   return (
     <div className="flex flex-col gap-3">
@@ -1244,7 +1398,7 @@ function IncomingAnswers({
             Add answers to the brief
           </button>
         ) : older ? (
-          <button type="button" className={btn.primary} onClick={() => onImport(older.workspace, payload, older.id)}>
+          <button type="button" className={btn.primary} onClick={() => onImport(older.workspace, payload, older.from)}>
             Open that brief and add the answers
           </button>
         ) : ws ? (

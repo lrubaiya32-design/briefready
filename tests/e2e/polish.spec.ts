@@ -1,0 +1,129 @@
+import { expect, test, type Page } from "@playwright/test";
+
+function trackConsole(page: Page) {
+  const errors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+  page.on("pageerror", (err) => errors.push(err.message));
+  return errors;
+}
+
+async function ready(page: Page) {
+  await expect(page.locator("[data-ready=true]")).toBeVisible();
+}
+
+async function analyse(page: Page, text: string) {
+  await page.getByLabel("Client request").fill(text);
+  await page.getByRole("button", { name: "Analyse", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Review", level: 2 })).toBeVisible();
+}
+
+const briefKeys = (page: Page) =>
+  page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("briefready:")));
+
+test("My briefs: saved across refresh; rename, search, duplicate, open, delete", async ({ page }) => {
+  const errors = trackConsole(page);
+  await page.goto("/");
+  await ready(page);
+  const panel = page.getByTestId("my-briefs");
+  await expect(panel).toContainText("No saved briefs yet");
+
+  await analyse(page, "Build a modern website quickly");
+  await page.getByRole("button", { name: "Start a new brief" }).click();
+  await analyse(page, "Need a logo for my tea shop. I want 3 revisions.");
+
+  await page.reload();
+  await ready(page);
+  const entries = panel.getByTestId("brief-entry");
+  await expect(entries).toHaveCount(2);
+  await expect(entries.first()).toContainText("(open now)");
+  await expect(entries.first()).toContainText("Design");
+  await expect(entries.nth(1)).toContainText("Build a modern website quickly");
+  await expect(entries.nth(1)).toContainText("Not ready to build");
+
+  // Rename the website brief.
+  await panel.getByRole("button", { name: "Rename Build a modern website quickly" }).click();
+  await panel.getByLabel("New name for Build a modern website quickly").fill("Bakery site");
+  await panel.getByRole("button", { name: "Save name" }).click();
+  await expect(panel).toContainText("Bakery site");
+
+  // Search.
+  await panel.getByLabel("Search my briefs").fill("tea");
+  await expect(entries).toHaveCount(1);
+  await panel.getByLabel("Search my briefs").fill("zzz");
+  await expect(panel).toContainText("No briefs match");
+  await panel.getByLabel("Search my briefs").fill("");
+
+  // Duplicate, then open the copy.
+  await panel.getByRole("button", { name: "Duplicate Bakery site" }).click();
+  await expect(entries).toHaveCount(3);
+  await panel.getByRole("button", { name: "Open Copy of Bakery site" }).click();
+  await expect(page.getByLabel("Client request")).toHaveValue("Build a modern website quickly");
+  await expect(page.getByTestId("group-unclear")).toContainText('"modern" is vague');
+  await expect(entries.first()).toContainText("Copy of Bakery site");
+
+  // Delete asks first; "Keep it" keeps it.
+  await panel.getByRole("button", { name: "Delete Bakery site", exact: true }).click();
+  await panel.getByRole("button", { name: "Keep it" }).click();
+  await expect(entries).toHaveCount(3);
+  await panel.getByRole("button", { name: "Delete Bakery site", exact: true }).click();
+  await panel.getByRole("button", { name: "Yes, delete" }).click();
+  await expect(entries).toHaveCount(2);
+
+  // Deleting the open brief closes it.
+  await panel.getByRole("button", { name: "Delete Copy of Bakery site" }).click();
+  await panel.getByRole("button", { name: "Yes, delete" }).click();
+  await expect(page.getByTestId("results")).toHaveCount(0);
+  await expect(entries).toHaveCount(1);
+
+  await page.reload();
+  await ready(page);
+  await expect(entries).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test("Delete all my data clears everything BriefReady saved", async ({ page }) => {
+  await page.goto("/");
+  await ready(page);
+  await analyse(page, "Build a modern website quickly");
+  await page.evaluate(() => localStorage.setItem("briefready:v1:answers:abc", "{}"));
+  await page.evaluate(() => localStorage.setItem("other-site", "keep"));
+  expect((await briefKeys(page)).length).toBeGreaterThan(1);
+
+  const panel = page.getByTestId("my-briefs");
+  await panel.getByRole("button", { name: "Delete all my data" }).click();
+  await panel.getByRole("button", { name: "Keep my data" }).click();
+  await expect(panel.getByTestId("brief-entry")).toHaveCount(1);
+  await panel.getByRole("button", { name: "Delete all my data" }).click();
+  await panel.getByRole("button", { name: "Yes, delete everything" }).click();
+
+  await expect(page.getByText("All BriefReady data was deleted from this browser.")).toBeVisible();
+  await expect(page.getByTestId("results")).toHaveCount(0);
+  await expect(page.getByLabel("Client request")).toHaveValue("");
+  expect(await briefKeys(page)).toEqual([]);
+  expect(await page.evaluate(() => localStorage.getItem("other-site"))).toBe("keep");
+
+  await page.reload();
+  await ready(page);
+  await expect(page.getByTestId("my-briefs")).toContainText("No saved briefs yet");
+  expect(await briefKeys(page)).toEqual([]);
+});
+
+test("broken saved briefs are skipped with a note; full storage is reported", async ({ page }) => {
+  await page.goto("/");
+  await ready(page);
+  await page.evaluate(() => localStorage.setItem("briefready:v1:briefs", "[{\"id\":\"x\"}]"));
+  await page.reload();
+  await ready(page);
+  await expect(page.getByText("Some saved briefs could not be read and were skipped.")).toBeVisible();
+
+  // Simulate a full browser storage.
+  await page.evaluate(() => {
+    Storage.prototype.setItem = function () {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+  });
+  await analyse(page, "Build a modern website quickly");
+  await expect(page.getByText("Browser storage is full")).toBeVisible();
+});
