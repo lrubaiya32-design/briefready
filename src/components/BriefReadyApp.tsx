@@ -34,6 +34,7 @@ import { DEMO_IDS, DEMO_IMAGE, DEMO_LABELS, loadDemo, type DemoId } from "@/lib/
 import { formatBrief, formatChecklist, formatItems, formatQuestions, toMarkdown } from "@/lib/format";
 import { LANG_LABELS, LANGS, type Lang } from "@/lib/lang";
 import { rederive, type PipelineStep } from "@/lib/pipeline";
+import { printModel } from "@/lib/printModel";
 import { computeReadiness } from "@/lib/readiness";
 import { SAMPLES } from "@/lib/samples";
 import { MAX_INPUT_CHARS, type ReviewItem } from "@/lib/schemas";
@@ -57,6 +58,7 @@ import {
 import { FileUpload, type FileUploadHandle } from "./FileUpload";
 import { HighlightedRequest } from "./HighlightedRequest";
 import { MyBriefs } from "./MyBriefs";
+import { PrintBrief } from "./PrintBrief";
 import { Progress } from "./Progress";
 import { btn, Card, CopyButton, EditableRow, StatusBadge, WarningIcon, type Status } from "./ui";
 
@@ -501,520 +503,418 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
   }
 
   return (
-    <div
-      className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6 sm:py-8"
-      data-ready={restore ? "true" : "false"}
-    >
-      <header className="flex flex-wrap items-start justify-between gap-3 print:hidden">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">BriefReady</h1>
-          <p className="text-base text-slate-700">
-            Paste a vague project request. Get a clear brief: what is confirmed, what is unclear, what is
-            missing, and the questions to ask your client.
-          </p>
-        </div>
-        {ws ? (
-          <button type="button" className={btn.secondary} onClick={startNew} disabled={loading}>
-            Start a new brief
-          </button>
-        ) : (
-          <button
-            type="button"
-            className={btn.primary}
-            onClick={() => startDemo("en")}
-            disabled={loading || !restore}
-            aria-describedby="demo-hint"
-          >
-            Try a demo
-          </button>
-        )}
-      </header>
-      {!ws ? (
-        <p id="demo-hint" className="-mt-3 text-sm text-slate-700 sm:text-right print:hidden">
-          No typing needed: see a finished result at once.
-        </p>
-      ) : null}
-
-      {demoMode ? (
-        <div
-          role="status"
-          className="flex items-center gap-2 rounded-md border border-sky-300 bg-sky-50 px-3 py-2 text-sm text-sky-950 print:hidden"
-        >
-          <span aria-hidden="true">ℹ</span>
-          <span>
-            <strong>Demo mode: no AI key set.</strong> Requests are read by simple built-in rules, so results are
-            less complete, and screenshots and PDFs cannot be read.
-          </span>
-        </div>
-      ) : null}
-
-      {storageReset ? (
-        <Notice tone="warn" onClose={() => setStorageReset(false)}>
-          Saved work in this browser could not be read, so BriefReady started fresh.
-        </Notice>
-      ) : null}
-
-      {storageFull ? (
-        <div role="alert" className="rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-900 print:hidden">
-          <strong>Browser storage is full:</strong> your latest changes are not saved. Delete old briefs in “My
-          briefs” to make room.
-        </div>
-      ) : null}
-      {briefsSkipped > 0 ? (
-        <Notice tone="warn" onClose={() => setBriefsSkipped(0)}>
-          Some saved briefs could not be read and were skipped.
-        </Notice>
-      ) : null}
-      {dataCleared ? (
-        <Notice tone="ok" onClose={() => setDataCleared(false)}>
-          All BriefReady data was deleted from this browser.
-        </Notice>
-      ) : null}
-
-      {!ws ? <HowItWorks /> : null}
-
-      {/* ---------------- Input ---------------- */}
-      <section aria-labelledby={`${inputId}-h`} className="flex flex-col gap-3 print:hidden">
-        <h2 id={`${inputId}-h`} className="sr-only">
-          Paste a request
-        </h2>
-        <p id={privacyId} className="rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-800">
-          <strong>Privacy:</strong> Your text is sent to the Google Gemini API to be read. Nothing is stored on our
-          servers. Uploaded files are sent to Gemini only to read their text, then discarded. Answer links carry the
-          questions and answers inside the link itself.
-        </p>
-
-        <div className="flex flex-col gap-1">
-          <label htmlFor={inputId} className="text-sm font-semibold text-slate-900">
-            Client request
-          </label>
-          <textarea
-            ref={inputRef}
-            id={inputId}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onPaste={(e) => {
-              const file = Array.from(e.clipboardData?.files ?? []).find((f) => f.type.startsWith("image/"));
-              if (file) {
-                e.preventDefault();
-                fileUpload.current?.read(file);
-              }
-            }}
-            rows={7}
-            // Read-only for the moment before the page is ready, so nothing typed is lost.
-            readOnly={!restore}
-            placeholder='e.g. "Build a modern website quickly". English, Hindi, Bengali or Hinglish.'
-            aria-describedby={`${privacyId} ${counterId}`}
-            aria-invalid={tooLong}
-            className="w-full rounded-lg border border-slate-400 bg-white p-3 text-base text-slate-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-indigo-700"
-          />
-          <p
-            id={counterId}
-            className={`text-right text-xs ${tooLong ? "font-semibold text-rose-800" : "text-slate-700"}`}
-          >
-            {input.length} / {MAX_INPUT_CHARS} characters{tooLong ? " (too long)" : ""}
-          </p>
-        </div>
-
-        <FileUpload
-          ref={fileUpload}
-          disabled={loading || !restore}
-          onUse={(text) => {
-            setInput(text);
-            void analyse(text, "analyse");
-          }}
-        />
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className={btn.primary}
-            onClick={() => analyse(input, "analyse")}
-            disabled={!restore || loading || tooLong || !input.trim()}
-          >
-            {phase.kind === "loading" && phase.what === "analyse" ? "Analysing…" : "Analyse"}
-          </button>
-          <span className="text-sm text-slate-700">or try a sample:</span>
-          {SAMPLES.map((s) => (
-            <button
-              key={s.label}
-              type="button"
-              className={btn.secondary}
-              onClick={() => setInput(s.text)}
-              disabled={loading || !restore}
-            >
-              {s.label}
+    <>
+      <div
+        className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6 sm:py-8 print:hidden"
+        data-ready={restore ? "true" : "false"}
+      >
+        <header className="flex flex-wrap items-start justify-between gap-3 print:hidden">
+          <div className="flex flex-col gap-1">
+            <h1 className="text-3xl font-bold tracking-tight text-slate-900">BriefReady</h1>
+            <p className="text-base text-slate-700">
+              Paste a vague project request. Get a clear brief: what is confirmed, what is unclear, what is
+              missing, and the questions to ask your client.
+            </p>
+          </div>
+          {ws ? (
+            <button type="button" className={btn.secondary} onClick={startNew} disabled={loading}>
+              Start a new brief
             </button>
-          ))}
-        </div>
-      </section>
-
-      <div aria-live="polite" className="print:hidden">
-        {phase.kind === "loading" ? (
-          <Progress
-            what={phase.what}
-            startedAt={phase.startedAt}
-            step={phase.step}
-            onCancel={() => cancelRef.current?.abort()}
-          />
+          ) : (
+            <button
+              type="button"
+              className={btn.primary}
+              onClick={() => startDemo("en")}
+              disabled={loading || !restore}
+              aria-describedby="demo-hint"
+            >
+              Try a demo
+            </button>
+          )}
+        </header>
+        {!ws ? (
+          <p id="demo-hint" className="-mt-3 text-sm text-slate-700 sm:text-right print:hidden">
+            No typing needed: see a finished result at once.
+          </p>
         ) : null}
-        {cancelled && phase.kind !== "loading" ? (
-          <Notice tone="ok" onClose={() => setCancelled(false)}>
-            Cancelled. Nothing was changed.
+
+        {demoMode ? (
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded-md border border-sky-300 bg-sky-50 px-3 py-2 text-sm text-sky-950 print:hidden"
+          >
+            <span aria-hidden="true">ℹ</span>
+            <span>
+              <strong>Demo mode: no AI key set.</strong> Requests are read by simple built-in rules, so results are
+              less complete, and screenshots and PDFs cannot be read.
+            </span>
+          </div>
+        ) : null}
+
+        {storageReset ? (
+          <Notice tone="warn" onClose={() => setStorageReset(false)}>
+            Saved work in this browser could not be read, so BriefReady started fresh.
           </Notice>
         ) : null}
-      </div>
 
-      {interrupted && phase.kind !== "loading" ? (
-        <Notice tone="warn" onClose={() => setInterrupted(null)}>
-          <span>
-            Your last {interrupted.what === "reply" ? "update" : "analysis"} did not finish (the page was refreshed
-            or closed).{" "}
-          </span>
-          <button
-            type="button"
-            className={`${btn.secondary} ml-1`}
-            onClick={() => analyse(interrupted.text, interrupted.what)}
-          >
-            Run it again
-          </button>
-        </Notice>
-      ) : null}
-
-      {phase.kind === "error" ? (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-900"
-        >
-          <WarningIcon className="mt-0.5 h-4 w-4 shrink-0" />
-          <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <span>
-              <strong>Error:</strong> {phase.message}
-            </span>
-            {phase.detail ? (
-              <details>
-                <summary className="cursor-pointer">Details</summary>
-                <span className="break-words">{phase.detail}</span>
-              </details>
-            ) : null}
-            {phase.retry ? (
-              <div>
-                <button
-                  type="button"
-                  className={btn.secondary}
-                  onClick={() => phase.retry && analyse(phase.retry.text, phase.retry.what)}
-                >
-                  Try again
-                </button>
-              </div>
-            ) : null}
+        {storageFull ? (
+          <div role="alert" className="rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-900 print:hidden">
+            <strong>Browser storage is full:</strong> your latest changes are not saved. Delete old briefs in “My
+            briefs” to make room.
           </div>
-        </div>
-      ) : null}
+        ) : null}
+        {briefsSkipped > 0 ? (
+          <Notice tone="warn" onClose={() => setBriefsSkipped(0)}>
+            Some saved briefs could not be read and were skipped.
+          </Notice>
+        ) : null}
+        {dataCleared ? (
+          <Notice tone="ok" onClose={() => setDataCleared(false)}>
+            All BriefReady data was deleted from this browser.
+          </Notice>
+        ) : null}
 
-      {/* ---------------- Answers from a client link ---------------- */}
-      {incoming ? (
-        <section
-          aria-labelledby={`${replyId}-in`}
-          className="flex flex-col gap-3 rounded-xl border-2 border-indigo-300 bg-white p-4 shadow-sm print:hidden"
-          data-testid="incoming-answers"
-        >
-          <h2 id={`${replyId}-in`} ref={incomingRef} tabIndex={-1} className="text-lg font-semibold focus:outline-none">
-            {incoming.kind === "answers" ? "Your client sent answers" : "This answer link could not be opened"}
+        {!ws ? <HowItWorks /> : null}
+
+        {/* ---------------- Input ---------------- */}
+        <section aria-labelledby={`${inputId}-h`} className="flex flex-col gap-3 print:hidden">
+          <h2 id={`${inputId}-h`} className="sr-only">
+            Paste a request
           </h2>
-          {incoming.kind === "error" ? (
-            <>
-              <p role="alert" className="text-sm text-rose-900">
-                {incoming.message}
-              </p>
-              <div>
-                <button type="button" className={btn.secondary} onClick={() => setIncoming(null)}>
-                  Close
-                </button>
-              </div>
-            </>
-          ) : (
-            <IncomingAnswers
-              payload={incoming.payload}
-              ws={ws}
-              versions={versions}
-              briefs={allBriefs}
-              onImport={applyAnswers}
-              onClose={() => setIncoming(null)}
+          <p id={privacyId} className="rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-800">
+            <strong>Privacy:</strong> Your text is sent to the Google Gemini API to be read. Nothing is stored on our
+            servers. Uploaded files are sent to Gemini only to read their text, then discarded. Answer links carry the
+            questions and answers inside the link itself.
+          </p>
+
+          <div className="flex flex-col gap-1">
+            <label htmlFor={inputId} className="text-sm font-semibold text-slate-900">
+              Client request
+            </label>
+            <textarea
+              ref={inputRef}
+              id={inputId}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onPaste={(e) => {
+                const file = Array.from(e.clipboardData?.files ?? []).find((f) => f.type.startsWith("image/"));
+                if (file) {
+                  e.preventDefault();
+                  fileUpload.current?.read(file);
+                }
+              }}
+              rows={7}
+              // Read-only for the moment before the page is ready, so nothing typed is lost.
+              readOnly={!restore}
+              placeholder='e.g. "Build a modern website quickly". English, Hindi, Bengali or Hinglish.'
+              aria-describedby={`${privacyId} ${counterId}`}
+              aria-invalid={tooLong}
+              className="w-full rounded-lg border border-slate-400 bg-white p-3 text-base text-slate-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-indigo-700"
             />
-          )}
-        </section>
-      ) : null}
-
-      {/* ---------------- Results ---------------- */}
-      {ws ? (
-        <div className="flex flex-col gap-5" data-testid="results">
-          <div className="flex flex-col gap-3">
-            <h2 ref={resultsHeading} tabIndex={-1} className="text-2xl font-bold text-slate-900 focus:outline-none">
-              Review
-            </h2>
-            {ws.sample ? (
-              <div
-                className="flex flex-col gap-2 rounded-md border-2 border-indigo-300 bg-indigo-50 px-3 py-2 text-sm text-indigo-950 print:hidden"
-                data-testid="sample-banner"
-              >
-                <p>
-                  <strong>Sample result — paste your own request to analyse it live.</strong> This is a real result,
-                  made earlier by the same AI and checks, and shown instantly.
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span>Other samples:</span>
-                  {DEMO_IDS.filter((d) => d !== ws.sample?.id).map((d) => (
-                    <button key={d} type="button" className={btn.secondary} onClick={() => startDemo(d)} disabled={loading}>
-                      {DEMO_LABELS[d]}
-                    </button>
-                  ))}
-                  <button type="button" className={btn.primary} onClick={startNew} disabled={loading}>
-                    Paste your own request
-                  </button>
-                </div>
-              </div>
-            ) : null}
-            {importNote ? (
-              <Notice tone="ok" onClose={() => setImportNote(null)}>
-                <span data-testid="import-note">{importNote}</span>
-              </Notice>
-            ) : null}
             <p
-              role="note"
-              className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950"
+              id={counterId}
+              className={`text-right text-xs ${tooLong ? "font-semibold text-rose-800" : "text-slate-700"}`}
             >
-              <WarningIcon className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>AI can misread a request. Check the quotes before using this brief.</span>
+              {input.length} / {MAX_INPUT_CHARS} characters{tooLong ? " (too long)" : ""}
             </p>
-            {ws.analysis.rejectedCount > 0 ? (
-              <p className="text-sm text-slate-700">
-                {ws.analysis.rejectedCount} item{ws.analysis.rejectedCount === 1 ? " was" : "s were"} left out
-                because the quote could not be found in the request (or said nothing concrete).
-              </p>
-            ) : null}
-
-            <Settings ws={ws} onType={changeType} onLang={changeQuestionLang} disabled={loading} />
-
-            {readiness ? (
-              <div className="rounded-md border border-slate-200 bg-white p-3" data-testid="readiness">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                  <span className="font-semibold text-slate-900">Readiness: {readiness.label}</span>
-                  <span className="text-slate-700">
-                    {readiness.covered} of {readiness.total} key decisions confirmed · {ws.unclear.length} unclear
-                  </span>
-                </div>
-                <div
-                  role="meter"
-                  aria-label="Key decisions confirmed"
-                  aria-valuemin={0}
-                  aria-valuemax={readiness.total}
-                  aria-valuenow={readiness.covered}
-                  aria-valuetext={`${readiness.covered} of ${readiness.total} key decisions confirmed`}
-                  className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200"
-                >
-                  <div className="h-full bg-indigo-700" style={{ width: `${readiness.percent}%` }} />
-                </div>
-              </div>
-            ) : null}
           </div>
 
-          <div className="grid gap-5 lg:grid-cols-2">
-            <Card title="Original request" headingLevel={3} description="Quoted phrases are highlighted.">
-              {ws.sample?.image ? (
-                <figure className="mb-3 flex flex-col gap-1">
-                  <Image
-                    src={DEMO_IMAGE.src}
-                    width={DEMO_IMAGE.width}
-                    height={DEMO_IMAGE.height}
-                    alt={DEMO_IMAGE.alt}
-                    className="h-auto w-full max-w-xs rounded-md border border-slate-200"
-                  />
-                  <figcaption className="text-xs text-slate-700">
-                    The uploaded screenshot. The text below was read from it.
-                  </figcaption>
-                </figure>
-              ) : null}
-              <div lang={ws.analysis.language}>
-                <HighlightedRequest
-                  request={ws.analysis.request}
-                  items={[...ws.analysis.confirmed, ...ws.analysis.unclear]}
-                />
-              </div>
-            </Card>
+          <FileUpload
+            ref={fileUpload}
+            disabled={loading || !restore}
+            onUse={(text) => {
+              setInput(text);
+              void analyse(text, "analyse");
+            }}
+          />
 
-            <div className="flex flex-col gap-4">
-              <ItemGroup
-                status="confirmed"
-                title="Confirmed"
-                description="Stated in the request. Each one shows the exact quote."
-                empty="Nothing could be confirmed from the request."
-                items={ws.confirmed}
-                onChange={(fn) => updateItems("confirmed", fn)}
-              />
-              <ItemGroup
-                status="unclear"
-                title="Unclear"
-                description="Mentioned, but too vague to build from."
-                empty="No vague words found."
-                items={ws.unclear}
-                onChange={(fn) => updateItems("unclear", fn)}
-              />
-              <ItemGroup
-                status="missing"
-                title="Missing"
-                description={`Key decisions for a ${PROJECT_TYPE_LABELS[type].toLowerCase()} job that the request never mentions.`}
-                empty="Every key decision is covered."
-                items={ws.missing}
-                onChange={(fn) => updateItems("missing", fn)}
-              />
-            </div>
-          </div>
-
-          {/* Questions */}
-          <Card
-            id="questions"
-            title="Questions for the client"
-            description="Most important first. Edit them before sending."
-            actions={
-              <CopyButton
-                label="Copy questions"
-                what=""
-                className={btn.primary}
-                getText={() => formatQuestions(ws.questions)}
-              />
-            }
-          >
-            {ws.questions.length === 0 ? (
-              <p className="text-sm text-slate-700">No questions: nothing is unclear or missing.</p>
-            ) : (
-              <ol className="flex flex-col gap-2" data-testid="questions" lang={ws.analysis.questionLang}>
-                {ws.questions.map((q, i) => (
-                  <li key={q.id} className="flex gap-2 rounded-md border border-slate-200 p-2">
-                    <span className="w-6 shrink-0 text-sm font-semibold text-slate-700" aria-hidden="true">
-                      {i + 1}.
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <EditableRow
-                        text={q.text}
-                        itemLabel={`question ${i + 1}`}
-                        onSave={(t) =>
-                          setWs((w) =>
-                            w ? { ...w, questions: w.questions.map((x) => (x.id === q.id ? { ...x, text: t } : x)) } : w,
-                          )
-                        }
-                        onRemove={() =>
-                          setWs((w) => (w ? { ...w, questions: w.questions.filter((x) => x.id !== q.id) } : w))
-                        }
-                      />
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            )}
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              className={`${btn.small} mt-2 print:hidden`}
-              onClick={() =>
-                setWs((w) =>
-                  w
-                    ? {
-                        ...w,
-                        questions: [
-                          ...w.questions,
-                          { id: newId("q"), topic: "other", itemIds: [], text: "New question (click Edit)" },
-                        ],
-                      }
-                    : w,
-                )
+              className={btn.primary}
+              onClick={() => analyse(input, "analyse")}
+              disabled={!restore || loading || tooLong || !input.trim()}
+            >
+              {phase.kind === "loading" && phase.what === "analyse" ? "Analysing…" : "Analyse"}
+            </button>
+            <span className="text-sm text-slate-700">or try a sample:</span>
+            {SAMPLES.map((s) => (
+              <button
+                key={s.label}
+                type="button"
+                className={btn.secondary}
+                onClick={() => setInput(s.text)}
+                disabled={loading || !restore}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <div aria-live="polite" className="print:hidden">
+          {phase.kind === "loading" ? (
+            <Progress
+              what={phase.what}
+              startedAt={phase.startedAt}
+              step={phase.step}
+              onCancel={() => cancelRef.current?.abort()}
+            />
+          ) : null}
+          {cancelled && phase.kind !== "loading" ? (
+            <Notice tone="ok" onClose={() => setCancelled(false)}>
+              Cancelled. Nothing was changed.
+            </Notice>
+          ) : null}
+        </div>
+
+        {interrupted && phase.kind !== "loading" ? (
+          <Notice tone="warn" onClose={() => setInterrupted(null)}>
+            <span>
+              Your last {interrupted.what === "reply" ? "update" : "analysis"} did not finish (the page was refreshed
+              or closed).{" "}
+            </span>
+            <button
+              type="button"
+              className={`${btn.secondary} ml-1`}
+              onClick={() => analyse(interrupted.text, interrupted.what)}
+            >
+              Run it again
+            </button>
+          </Notice>
+        ) : null}
+
+        {phase.kind === "error" ? (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-900"
+          >
+            <WarningIcon className="mt-0.5 h-4 w-4 shrink-0" />
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <span>
+                <strong>Error:</strong> {phase.message}
+              </span>
+              {phase.detail ? (
+                <details>
+                  <summary className="cursor-pointer">Details</summary>
+                  <span className="break-words">{phase.detail}</span>
+                </details>
+              ) : null}
+              {phase.retry ? (
+                <div>
+                  <button
+                    type="button"
+                    className={btn.secondary}
+                    onClick={() => phase.retry && analyse(phase.retry.text, phase.retry.what)}
+                  >
+                    Try again
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
+        {/* ---------------- Answers from a client link ---------------- */}
+        {incoming ? (
+          <section
+            aria-labelledby={`${replyId}-in`}
+            className="flex flex-col gap-3 rounded-xl border-2 border-indigo-300 bg-white p-4 shadow-sm print:hidden"
+            data-testid="incoming-answers"
+          >
+            <h2 id={`${replyId}-in`} ref={incomingRef} tabIndex={-1} className="text-lg font-semibold focus:outline-none">
+              {incoming.kind === "answers" ? "Your client sent answers" : "This answer link could not be opened"}
+            </h2>
+            {incoming.kind === "error" ? (
+              <>
+                <p role="alert" className="text-sm text-rose-900">
+                  {incoming.message}
+                </p>
+                <div>
+                  <button type="button" className={btn.secondary} onClick={() => setIncoming(null)}>
+                    Close
+                  </button>
+                </div>
+              </>
+            ) : (
+              <IncomingAnswers
+                payload={incoming.payload}
+                ws={ws}
+                versions={versions}
+                briefs={allBriefs}
+                onImport={applyAnswers}
+                onClose={() => setIncoming(null)}
+              />
+            )}
+          </section>
+        ) : null}
+
+        {/* ---------------- Results ---------------- */}
+        {ws ? (
+          <div className="flex flex-col gap-5" data-testid="results">
+            <div className="flex flex-col gap-3">
+              <h2 ref={resultsHeading} tabIndex={-1} className="text-2xl font-bold text-slate-900 focus:outline-none">
+                Review
+              </h2>
+              {ws.sample ? (
+                <div
+                  className="flex flex-col gap-2 rounded-md border-2 border-indigo-300 bg-indigo-50 px-3 py-2 text-sm text-indigo-950 print:hidden"
+                  data-testid="sample-banner"
+                >
+                  <p>
+                    <strong>Sample result — paste your own request to analyse it live.</strong> This is a real result,
+                    made earlier by the same AI and checks, and shown instantly.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span>Other samples:</span>
+                    {DEMO_IDS.filter((d) => d !== ws.sample?.id).map((d) => (
+                      <button key={d} type="button" className={btn.secondary} onClick={() => startDemo(d)} disabled={loading}>
+                        {DEMO_LABELS[d]}
+                      </button>
+                    ))}
+                    <button type="button" className={btn.primary} onClick={startNew} disabled={loading}>
+                      Paste your own request
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+              {importNote ? (
+                <Notice tone="ok" onClose={() => setImportNote(null)}>
+                  <span data-testid="import-note">{importNote}</span>
+                </Notice>
+              ) : null}
+              <p
+                role="note"
+                className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950"
+              >
+                <WarningIcon className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>AI can misread a request. Check the quotes before using this brief.</span>
+              </p>
+              {ws.analysis.rejectedCount > 0 ? (
+                <p className="text-sm text-slate-700">
+                  {ws.analysis.rejectedCount} item{ws.analysis.rejectedCount === 1 ? " was" : "s were"} left out
+                  because the quote could not be found in the request (or said nothing concrete).
+                </p>
+              ) : null}
+
+              <Settings ws={ws} onType={changeType} onLang={changeQuestionLang} disabled={loading} />
+
+              {readiness ? (
+                <div className="rounded-md border border-slate-200 bg-white p-3" data-testid="readiness">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <span className="font-semibold text-slate-900">Readiness: {readiness.label}</span>
+                    <span className="text-slate-700">
+                      {readiness.covered} of {readiness.total} key decisions confirmed · {ws.unclear.length} unclear
+                    </span>
+                  </div>
+                  <div
+                    role="meter"
+                    aria-label="Key decisions confirmed"
+                    aria-valuemin={0}
+                    aria-valuemax={readiness.total}
+                    aria-valuenow={readiness.covered}
+                    aria-valuetext={`${readiness.covered} of ${readiness.total} key decisions confirmed`}
+                    className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200"
+                  >
+                    <div className="h-full bg-indigo-700" style={{ width: `${readiness.percent}%` }} />
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="grid gap-5 lg:grid-cols-2">
+              <Card title="Original request" headingLevel={3} description="Quoted phrases are highlighted.">
+                {ws.sample?.image ? (
+                  <figure className="mb-3 flex flex-col gap-1">
+                    <Image
+                      src={DEMO_IMAGE.src}
+                      width={DEMO_IMAGE.width}
+                      height={DEMO_IMAGE.height}
+                      alt={DEMO_IMAGE.alt}
+                      className="h-auto w-full max-w-xs rounded-md border border-slate-200"
+                    />
+                    <figcaption className="text-xs text-slate-700">
+                      The uploaded screenshot. The text below was read from it.
+                    </figcaption>
+                  </figure>
+                ) : null}
+                <div lang={ws.analysis.language}>
+                  <HighlightedRequest
+                    request={ws.analysis.request}
+                    items={[...ws.analysis.confirmed, ...ws.analysis.unclear]}
+                  />
+                </div>
+              </Card>
+
+              <div className="flex flex-col gap-4">
+                <ItemGroup
+                  status="confirmed"
+                  title="Confirmed"
+                  description="Stated in the request. Each one shows the exact quote."
+                  empty="Nothing could be confirmed from the request."
+                  items={ws.confirmed}
+                  onChange={(fn) => updateItems("confirmed", fn)}
+                />
+                <ItemGroup
+                  status="unclear"
+                  title="Unclear"
+                  description="Mentioned, but too vague to build from."
+                  empty="No vague words found."
+                  items={ws.unclear}
+                  onChange={(fn) => updateItems("unclear", fn)}
+                />
+                <ItemGroup
+                  status="missing"
+                  title="Missing"
+                  description={`Key decisions for a ${PROJECT_TYPE_LABELS[type].toLowerCase()} job that the request never mentions.`}
+                  empty="Every key decision is covered."
+                  items={ws.missing}
+                  onChange={(fn) => updateItems("missing", fn)}
+                />
+              </div>
+            </div>
+
+            {/* Questions */}
+            <Card
+              id="questions"
+              title="Questions for the client"
+              description="Most important first. Edit them before sending."
+              actions={
+                <CopyButton
+                  label="Copy questions"
+                  what=""
+                  className={btn.primary}
+                  getText={() => formatQuestions(ws.questions)}
+                />
               }
             >
-              + Add question
-            </button>
-          </Card>
-
-          <div className="print:hidden">
-            <ClientLinkPanel ws={ws} setWs={setWs} />
-          </div>
-
-          <div className="grid gap-5 lg:grid-cols-2">
-            {/* Brief */}
-            <Card
-              id="brief"
-              title="Brief"
-              description="Built only from confirmed items. Everything else reads “To be confirmed”."
-              actions={<CopyButton what="brief" getText={() => formatBrief(ws.brief)} />}
-            >
-              <dl className="flex flex-col gap-2" data-testid="brief">
-                {ws.brief.map((f, i) => (
-                  <div key={`${f.topic}-${i}`} className="rounded-md border border-slate-200 p-2">
-                    <dt className="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-700 uppercase">
-                      {f.label}
-                      {f.confirmed ? <StatusBadge status="confirmed" /> : null}
-                    </dt>
-                    <dd className="mt-1">
-                      <EditableRow
-                        text={f.value}
-                        itemLabel={`brief field ${f.label}`}
-                        onSave={(t) =>
-                          setWs((w) =>
-                            w ? { ...w, brief: w.brief.map((x, j) => (j === i ? { ...x, value: t } : x)) } : w,
-                          )
-                        }
-                        onRemove={() => setWs((w) => (w ? { ...w, brief: w.brief.filter((_, j) => j !== i) } : w))}
-                      />
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </Card>
-
-            {/* Checklist */}
-            <Card
-              id="checklist"
-              title="Checklist"
-              description="Ticked = confirmed in the request. Tick others off as the client answers."
-              actions={<CopyButton what="checklist" getText={() => formatChecklist(ws.checklist)} />}
-            >
-              <ul className="flex flex-col gap-2" data-testid="checklist">
-                {ws.checklist.map((c, i) => (
-                  <li key={c.id} className="rounded-md border border-slate-200 p-2">
-                    <EditableRow
-                      text={c.text}
-                      multiline={false}
-                      itemLabel={`checklist item ${i + 1}`}
-                      before={
-                        <input
-                          type="checkbox"
-                          checked={c.done}
-                          aria-label={`Done: ${c.text}`}
-                          onChange={(e) =>
+              {ws.questions.length === 0 ? (
+                <p className="text-sm text-slate-700">No questions: nothing is unclear or missing.</p>
+              ) : (
+                <ol className="flex flex-col gap-2" data-testid="questions" lang={ws.analysis.questionLang}>
+                  {ws.questions.map((q, i) => (
+                    <li key={q.id} className="flex gap-2 rounded-md border border-slate-200 p-2">
+                      <span className="w-6 shrink-0 text-sm font-semibold text-slate-700" aria-hidden="true">
+                        {i + 1}.
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <EditableRow
+                          text={q.text}
+                          itemLabel={`question ${i + 1}`}
+                          onSave={(t) =>
                             setWs((w) =>
-                              w
-                                ? {
-                                    ...w,
-                                    checklist: w.checklist.map((x) =>
-                                      x.id === c.id ? { ...x, done: e.target.checked } : x,
-                                    ),
-                                  }
-                                : w,
+                              w ? { ...w, questions: w.questions.map((x) => (x.id === q.id ? { ...x, text: t } : x)) } : w,
                             )
                           }
-                          className="mt-0.5 h-4 w-4 shrink-0 accent-indigo-700"
+                          onRemove={() =>
+                            setWs((w) => (w ? { ...w, questions: w.questions.filter((x) => x.id !== q.id) } : w))
+                          }
                         />
-                      }
-                      onSave={(t) =>
-                        setWs((w) =>
-                          w ? { ...w, checklist: w.checklist.map((x) => (x.id === c.id ? { ...x, text: t } : x)) } : w,
-                        )
-                      }
-                      onRemove={() =>
-                        setWs((w) => (w ? { ...w, checklist: w.checklist.filter((x) => x.id !== c.id) } : w))
-                      }
-                    />
-                  </li>
-                ))}
-              </ul>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
               <button
                 type="button"
                 className={`${btn.small} mt-2 print:hidden`}
@@ -1023,150 +923,270 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
                     w
                       ? {
                           ...w,
-                          checklist: [...w.checklist, { id: newId("k"), text: "New checklist item", done: false }],
+                          questions: [
+                            ...w.questions,
+                            { id: newId("q"), topic: "other", itemIds: [], text: "New question (click Edit)" },
+                          ],
                         }
                       : w,
                   )
                 }
               >
-                + Add checklist item
+                + Add question
               </button>
             </Card>
-          </div>
 
-          {/* Export */}
-          <Card title="Export" description="Download the brief, checklist and questions.">
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className={btn.secondary} onClick={exportMarkdown}>
-                Download Markdown
-              </button>
-              <button type="button" className={btn.secondary} onClick={() => window.print()}>
-                Print / save as PDF
-              </button>
+            <div className="print:hidden">
+              <ClientLinkPanel ws={ws} setWs={setWs} />
             </div>
-          </Card>
 
-          {/* Reply loop */}
-          <div className="print:hidden">
-            <Card
-              title="Client replied?"
-              description="Paste the answer link your client sent back, or paste their reply as text. The previous version is kept below."
-            >
-              <div className="flex flex-col gap-2">
-                <label htmlFor={replyId} className="text-sm font-semibold text-slate-900">
-                  Import client answers
-                </label>
-                <textarea
-                  id={replyId}
-                  value={reply}
-                  onChange={(e) => {
-                    setReply(e.target.value);
-                    setReplyError(null);
-                  }}
-                  rows={4}
-                  placeholder="Paste their answer link, or their reply in any language"
-                  aria-invalid={replyTooLong || !!replyError}
-                  aria-describedby={`${replyId}-count`}
-                  className="w-full rounded-lg border border-slate-400 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-indigo-700"
-                />
-                <p
-                  id={`${replyId}-count`}
-                  className={`text-xs ${replyTooLong ? "font-semibold text-rose-800" : "text-slate-700"}`}
+            <div className="grid gap-5 lg:grid-cols-2">
+              {/* Brief */}
+              <Card
+                id="brief"
+                title="Brief"
+                description="Built only from confirmed items. Everything else reads “To be confirmed”."
+                actions={<CopyButton what="brief" getText={() => formatBrief(ws.brief)} />}
+              >
+                <dl className="flex flex-col gap-2" data-testid="brief">
+                  {ws.brief.map((f, i) => (
+                    <div key={`${f.topic}-${i}`} className="rounded-md border border-slate-200 p-2">
+                      <dt className="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-700 uppercase">
+                        {f.label}
+                        {f.confirmed ? <StatusBadge status="confirmed" /> : null}
+                      </dt>
+                      <dd className="mt-1">
+                        <EditableRow
+                          text={f.value}
+                          itemLabel={`brief field ${f.label}`}
+                          onSave={(t) =>
+                            setWs((w) =>
+                              w ? { ...w, brief: w.brief.map((x, j) => (j === i ? { ...x, value: t } : x)) } : w,
+                            )
+                          }
+                          onRemove={() => setWs((w) => (w ? { ...w, brief: w.brief.filter((_, j) => j !== i) } : w))}
+                        />
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </Card>
+
+              {/* Checklist */}
+              <Card
+                id="checklist"
+                title="Checklist"
+                description="Ticked = confirmed in the request. Tick others off as the client answers."
+                actions={<CopyButton what="checklist" getText={() => formatChecklist(ws.checklist)} />}
+              >
+                <ul className="flex flex-col gap-2" data-testid="checklist">
+                  {ws.checklist.map((c, i) => (
+                    <li key={c.id} className="rounded-md border border-slate-200 p-2">
+                      <EditableRow
+                        text={c.text}
+                        multiline={false}
+                        itemLabel={`checklist item ${i + 1}`}
+                        before={
+                          <input
+                            type="checkbox"
+                            checked={c.done}
+                            aria-label={`Done: ${c.text}`}
+                            onChange={(e) =>
+                              setWs((w) =>
+                                w
+                                  ? {
+                                      ...w,
+                                      checklist: w.checklist.map((x) =>
+                                        x.id === c.id ? { ...x, done: e.target.checked } : x,
+                                      ),
+                                    }
+                                  : w,
+                              )
+                            }
+                            className="mt-0.5 h-4 w-4 shrink-0 accent-indigo-700"
+                          />
+                        }
+                        onSave={(t) =>
+                          setWs((w) =>
+                            w ? { ...w, checklist: w.checklist.map((x) => (x.id === c.id ? { ...x, text: t } : x)) } : w,
+                          )
+                        }
+                        onRemove={() =>
+                          setWs((w) => (w ? { ...w, checklist: w.checklist.filter((x) => x.id !== c.id) } : w))
+                        }
+                      />
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  className={`${btn.small} mt-2 print:hidden`}
+                  onClick={() =>
+                    setWs((w) =>
+                      w
+                        ? {
+                            ...w,
+                            checklist: [...w.checklist, { id: newId("k"), text: "New checklist item", done: false }],
+                          }
+                        : w,
+                    )
+                  }
                 >
-                  {replyHasLink
-                    ? "Answer link found: the answers will be added without calling the AI."
-                    : `Request + reply: ${replyCombined.length} / ${MAX_INPUT_CHARS} characters${replyTooLong ? " (too long)" : ""}`}
-                </p>
-                {replyError ? (
-                  <p role="alert" className="text-sm text-rose-900">
-                    {replyError}
-                  </p>
-                ) : null}
-                <div>
-                  <button
-                    type="button"
-                    className={btn.primary}
-                    disabled={loading || !reply.trim() || replyTooLong}
-                    onClick={submitReply}
-                  >
-                    {phase.kind === "loading" && phase.what === "reply" ? "Updating…" : "Update brief"}
-                  </button>
-                </div>
+                  + Add checklist item
+                </button>
+              </Card>
+            </div>
+
+            {/* Export */}
+            <Card
+              title="Export"
+              description="A clean copy of the brief: confirmed items with quotes, what is still to be confirmed, the questions and the checklist."
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className={btn.primary}
+                  onClick={() => window.print()}
+                  aria-describedby={`${replyId}-pdf`}
+                >
+                  Download PDF
+                </button>
+                <a href="/print" className={btn.secondary}>
+                  Open print view
+                </a>
+                <button type="button" className={btn.secondary} onClick={exportMarkdown}>
+                  Download Markdown
+                </button>
               </div>
+              <p id={`${replyId}-pdf`} className="mt-2 text-xs text-slate-700">
+                “Download PDF” opens your browser&apos;s print window: choose “Save as PDF”. Works for Hindi and Bengali too.
+              </p>
+            </Card>
+
+            {/* Reply loop */}
+            <div className="print:hidden">
+              <Card
+                title="Client replied?"
+                description="Paste the answer link your client sent back, or paste their reply as text. The previous version is kept below."
+              >
+                <div className="flex flex-col gap-2">
+                  <label htmlFor={replyId} className="text-sm font-semibold text-slate-900">
+                    Import client answers
+                  </label>
+                  <textarea
+                    id={replyId}
+                    value={reply}
+                    onChange={(e) => {
+                      setReply(e.target.value);
+                      setReplyError(null);
+                    }}
+                    rows={4}
+                    placeholder="Paste their answer link, or their reply in any language"
+                    aria-invalid={replyTooLong || !!replyError}
+                    aria-describedby={`${replyId}-count`}
+                    className="w-full rounded-lg border border-slate-400 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-indigo-700"
+                  />
+                  <p
+                    id={`${replyId}-count`}
+                    className={`text-xs ${replyTooLong ? "font-semibold text-rose-800" : "text-slate-700"}`}
+                  >
+                    {replyHasLink
+                      ? "Answer link found: the answers will be added without calling the AI."
+                      : `Request + reply: ${replyCombined.length} / ${MAX_INPUT_CHARS} characters${replyTooLong ? " (too long)" : ""}`}
+                  </p>
+                  {replyError ? (
+                    <p role="alert" className="text-sm text-rose-900">
+                      {replyError}
+                    </p>
+                  ) : null}
+                  <div>
+                    <button
+                      type="button"
+                      className={btn.primary}
+                      disabled={loading || !reply.trim() || replyTooLong}
+                      onClick={submitReply}
+                    >
+                      {phase.kind === "loading" && phase.what === "reply" ? "Updating…" : "Update brief"}
+                    </button>
+                  </div>
+                </div>
+              </Card>
+            </div>
+          </div>
+        ) : null}
+
+        {shownVersions.length > 0 ? (
+          <div className="print:hidden">
+            <Card title="Previous versions" description="Saved in this browser only.">
+              <ul className="flex flex-col gap-2">
+                {shownVersions.map((v) => {
+                  const r = computeReadiness(
+                    v.workspace.missing.length,
+                    v.workspace.unclear.length,
+                    requiredTopics(v.workspace.analysis.projectType).length,
+                  );
+                  return (
+                    <li
+                      key={v.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 p-2 text-sm"
+                    >
+                      <span className="min-w-0 flex-1 break-words text-slate-800">
+                        <span className="font-medium">{new Date(v.createdAt).toLocaleString()}</span> · {r.label} ·{" "}
+                        <span className="text-slate-700">
+                          “{v.workspace.analysis.request.slice(0, 60)}
+                          {v.workspace.analysis.request.length > 60 ? "…" : ""}”
+                        </span>
+                      </span>
+                      <span className="flex gap-1">
+                        <button
+                          type="button"
+                          className={btn.small}
+                          onClick={() => {
+                            archiveCurrent();
+                            setWs(ws ? { ...v.workspace, briefId: ws.briefId } : withBriefId(v.workspace));
+                            setVersions((list) => list.filter((x) => x.id !== v.id));
+                            focusAfterRender("results");
+                          }}
+                        >
+                          Restore
+                        </button>
+                        <button
+                          type="button"
+                          className={btn.danger}
+                          onClick={() => setVersions((list) => list.filter((x) => x.id !== v.id))}
+                        >
+                          Delete
+                        </button>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
             </Card>
           </div>
-        </div>
-      ) : null}
+        ) : null}
 
-      {shownVersions.length > 0 ? (
-        <div className="print:hidden">
-          <Card title="Previous versions" description="Saved in this browser only.">
-            <ul className="flex flex-col gap-2">
-              {shownVersions.map((v) => {
-                const r = computeReadiness(
-                  v.workspace.missing.length,
-                  v.workspace.unclear.length,
-                  requiredTopics(v.workspace.analysis.projectType).length,
-                );
-                return (
-                  <li
-                    key={v.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 p-2 text-sm"
-                  >
-                    <span className="min-w-0 flex-1 break-words text-slate-800">
-                      <span className="font-medium">{new Date(v.createdAt).toLocaleString()}</span> · {r.label} ·{" "}
-                      <span className="text-slate-700">
-                        “{v.workspace.analysis.request.slice(0, 60)}
-                        {v.workspace.analysis.request.length > 60 ? "…" : ""}”
-                      </span>
-                    </span>
-                    <span className="flex gap-1">
-                      <button
-                        type="button"
-                        className={btn.small}
-                        onClick={() => {
-                          archiveCurrent();
-                          setWs(ws ? { ...v.workspace, briefId: ws.briefId } : withBriefId(v.workspace));
-                          setVersions((list) => list.filter((x) => x.id !== v.id));
-                          focusAfterRender("results");
-                        }}
-                      >
-                        Restore
-                      </button>
-                      <button
-                        type="button"
-                        className={btn.danger}
-                        onClick={() => setVersions((list) => list.filter((x) => x.id !== v.id))}
-                      >
-                        Delete
-                      </button>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </Card>
-        </div>
-      ) : null}
+        {restore ? (
+          <MyBriefs
+            briefs={allBriefs}
+            openId={ws && !ws.sample ? ws.briefId : null}
+            disabled={loading}
+            onOpen={openBrief}
+            onRename={renameOne}
+            onDuplicate={duplicateOne}
+            onDelete={deleteOne}
+            onDeleteAll={deleteAllData}
+          />
+        ) : null}
 
-      {restore ? (
-        <MyBriefs
-          briefs={allBriefs}
-          openId={ws && !ws.sample ? ws.briefId : null}
-          disabled={loading}
-          onOpen={openBrief}
-          onRename={renameOne}
-          onDuplicate={duplicateOne}
-          onDelete={deleteOne}
-          onDeleteAll={deleteAllData}
-        />
-      ) : null}
-
-      <footer className="mt-4 border-t border-slate-200 pt-4 text-xs text-slate-700 print:hidden">
-        BriefReady never treats a guess as a fact: anything the client did not say is marked Unclear or Missing.
-        Your briefs are saved only in this browser.
-      </footer>
-    </div>
+        <footer className="mt-4 border-t border-slate-200 pt-4 text-xs text-slate-700 print:hidden">
+          BriefReady never treats a guess as a fact: anything the client did not say is marked Unclear or Missing.
+          Your briefs are saved only in this browser.
+        </footer>
+      </div>
+      {/* What "Download PDF" prints: only the clean brief. */}
+      {ws ? <PrintBrief model={printModel(ws)} className="hidden print:block" /> : null}
+    </>
   );
 }
 

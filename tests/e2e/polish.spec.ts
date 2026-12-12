@@ -209,3 +209,55 @@ test("waiting: real steps, Cancel stops the analysis safely and keeps the open b
   await expect(page.getByLabel("Project type")).toHaveValue("design");
   expect(errors.filter((e) => !e.includes("Failed to load resource"))).toEqual([]);
 });
+
+test("print view and Download PDF: a clean brief, also in Hindi", async ({ page }) => {
+  const errors = trackConsole(page);
+  await page.goto("/");
+  await ready(page);
+  await analyse(page, "Build a modern website quickly");
+
+  // Download PDF prints only the clean brief: the app itself is hidden on paper.
+  await expect(page.getByRole("button", { name: "Download PDF" })).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  await expect(page.getByTestId("print-brief")).toBeVisible();
+  await expect(page.getByLabel("Client request")).toBeHidden();
+  const pdf = await page.pdf({ format: "A4" });
+  expect(pdf.byteLength).toBeGreaterThan(10_000);
+  await page.emulateMedia({ media: "screen" });
+  await expect(page.getByTestId("print-brief")).toBeHidden();
+
+  // The print view page.
+  await page.getByRole("link", { name: "Open print view" }).click();
+  await expect(page).toHaveURL(/\/print$/);
+  const brief = page.getByTestId("print-brief");
+  await expect(brief.getByRole("heading", { level: 1 })).toHaveText("Build a modern website quickly");
+  for (const h of ["Brief", "Confirmed (1)", "To be confirmed", "Open questions for the client", "Checklist"]) {
+    await expect(brief.getByRole("heading", { name: h })).toBeVisible();
+  }
+  await expect(brief).toContainText("client wrote: website"); // <q> adds the quote marks
+  await expect(brief).toContainText("To be confirmed");
+  await expect(page.getByRole("button", { name: "Download PDF" })).toBeVisible();
+
+  // Hindi.
+  await page.getByRole("link", { name: "Back to BriefReady" }).click();
+  await ready(page);
+  await page.getByRole("button", { name: "Start a new brief" }).click();
+  await page.getByRole("button", { name: "Try a demo" }).click();
+  await page.getByTestId("sample-banner").getByRole("button", { name: "Hindi message" }).click();
+  await expect(page.getByTestId("group-confirmed")).toContainText("₹20,000");
+  await page.goto("/print");
+  await expect(page.getByTestId("print-brief")).toContainText("₹20,000");
+  await expect(page.getByTestId("print-brief").locator("ol")).toContainText(/[ऀ-ॿ]/);
+  const width = await page.getByTestId("print-brief").locator("ol li").first().evaluate((el) => el.getBoundingClientRect().width);
+  expect(width).toBeGreaterThan(100);
+  await page.emulateMedia({ media: "print" });
+  await expect(page.getByRole("button", { name: "Download PDF" })).toBeHidden();
+  expect((await page.pdf({ format: "A4" })).byteLength).toBeGreaterThan(10_000);
+
+  // Nothing open: a clear message.
+  await page.emulateMedia({ media: "screen" });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "No brief to print" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
