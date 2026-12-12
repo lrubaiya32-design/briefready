@@ -93,7 +93,32 @@ While making the demo data, the question writer once returned Bengali as garbled
 
 ## Live site
 
-(Filled in after the merge to `main`, below.)
+Checked on https://briefready-jade-delta.vercel.app after the merge (commit `5216ff0`, Vercel status "success"), with `node scripts/live-check.mjs https://briefready-jade-delta.vercel.app`. The key exists only in Vercel and was never printed.
+
+| Check | Result |
+| --- | --- |
+| No demo-mode banner (AI key set) | pass |
+| Try a demo | shows at once (0.4 s) |
+| English request (yoga studio website) | pass: 11.2 s, type website, 5 Confirmed, English questions, progress steps seen |
+| Hindi request (clothing store) | pass: 2.9 s, type website, 3 Confirmed, Hindi questions |
+| Bengali request (restaurant app) | pass: 2.5 s, type app, 4 Confirmed, Bengali questions |
+| Screenshot upload | read in 12.2 s; 16.7 s including the analysis |
+| Copy for WhatsApp | includes the answer link |
+| Print view, `/answer` | pass |
+| Page errors | none |
+
+Lighthouse 12 on the live site (mobile uses simulated slow 4G):
+
+| Page | Performance | Accessibility | Best Practices | SEO |
+| --- | --- | --- | --- | --- |
+| `/` mobile | 84 | 100 | 100 | 100 |
+| `/` desktop | 100 | 100 | 100 | 100 |
+| `/answer` mobile | 91 | 100 | 100 | 60* |
+| `/answer` desktop | 100 | 100 | 100 | 60* |
+
+\* `/answer` is marked `noindex` on purpose: answer links carry a client's brief, so they must not appear in search results.
+
+Fresh clone: following the README, `git clone`, `npm ci`, lint, type-check, `npm test` (229 passed, 21 files) and `npm run build` all succeeded.
 
 ## Round 3 results (kept for reference)
 
