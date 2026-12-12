@@ -165,3 +165,10 @@ The owner was not available. Each choice below was made on the most reasonable r
 ### Copy for WhatsApp / email
 101. **Fixed, polite templates (no AI)** in English, Hindi and Bengali, in the language the questions are written in. WhatsApp: greeting, numbered questions, the answer link if one was made, thanks. Email: a subject line, greeting, a short reason, numbered questions, the link (or "simply reply to this email"), and a sign-off without a name, which the user adds.
 102. **The project is named only if the user typed a name** (the client-link project name or the brief's name). Otherwise the message says "your project", so it never quotes a long first line back to the client by accident.
+
+### What changed
+103. **Computed by code** (`diff.ts`) when client answers are added (from an answer link) or the brief is updated from a pasted reply. It lists what is now Confirmed (with the client's words, and whether it was Missing, Unclear or new), new or reworded questions, how many questions are no longer needed, and readiness before → after. When a decision was both Missing and Unclear (e.g. a deadline said only as "quickly"), it is shown as "was Missing", because that is what counts for readiness.
+104. **Stored with the brief,** so it survives a refresh and is kept in versions. "Hide" removes it. A broken stored summary is dropped rather than breaking the brief.
+
+### Testing
+105. **E2e warm-up:** the first page loads on a cold `next start` sometimes took more than the 15s wait when the machine was busy, so the first test of a worker failed now and then. A Playwright global setup now loads the page, a demo, `/answer` and `/print`, and runs one analysis before the tests start. Timeouts were not raised.

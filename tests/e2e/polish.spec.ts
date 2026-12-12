@@ -314,3 +314,39 @@ test("Copy for WhatsApp and Copy for email: polite numbered messages with the an
   expect(clip.startsWith("বিষয়:")).toBe(true);
   expect(clip.endsWith("শুভেচ্ছা সহ,")).toBe(true);
 });
+
+test("What changed: after the client's answers, shows what moved and readiness before → after", async ({ page, context }) => {
+  const errors = trackConsole(page);
+  await page.goto("/");
+  await ready(page);
+  await analyse(page, "Build a modern website quickly");
+  await page.getByRole("button", { name: "Make answer link" }).click();
+  const questionsUrl = await page.getByLabel("Answer link for your client").inputValue();
+
+  const phone = await context.newPage();
+  await phone.goto(questionsUrl);
+  await phone.getByLabel("Your answer to question 1").fill("By 15 March 2027");
+  await phone.getByLabel("Your answer to question 3").fill("Home, menu and contact pages");
+  await phone.getByRole("button", { name: /make my send-back link/ }).click();
+  const answersUrl = await phone.getByTestId("send-back-link").inputValue();
+  await phone.close();
+
+  await page.goto(answersUrl);
+  await page.getByTestId("incoming-answers").getByRole("button", { name: "Add answers to the brief" }).click();
+  const changed = page.getByTestId("what-changed");
+  await expect(changed).toContainText("What changed after the client's answers");
+  await expect(changed.getByTestId("readiness-change")).toContainText("Not ready to build →");
+  await expect(changed.getByTestId("readiness-change")).toContainText("1 → 3 of 9 key decisions confirmed");
+  await expect(changed).toContainText("Now confirmed (2)");
+  await expect(changed).toContainText("By 15 March 2027");
+  await expect(changed).toContainText("was Missing");
+  await expect(changed).toContainText("2 questions are no longer needed");
+
+  // Kept with the brief across a refresh; Hide removes it.
+  await page.reload();
+  await ready(page);
+  await expect(page.getByTestId("what-changed")).toContainText("Now confirmed (2)");
+  await page.getByTestId("what-changed").getByRole("button", { name: "Hide" }).click();
+  await expect(page.getByTestId("what-changed")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

@@ -31,6 +31,7 @@ import {
   DONT_KNOW_TEXT,
   type AnswersPayload,
 } from "@/lib/clientLink";
+import { diffWorkspaces } from "@/lib/diff";
 import { DEMO_IDS, DEMO_IMAGE, DEMO_LABELS, loadDemo, type DemoId } from "@/lib/demo";
 import { formatBrief, formatChecklist, formatItems, formatQuestions, toMarkdown } from "@/lib/format";
 import { LANG_LABELS, LANGS, type Lang } from "@/lib/lang";
@@ -60,6 +61,7 @@ import {
 import { FileUpload, type FileUploadHandle } from "./FileUpload";
 import { HighlightedRequest } from "./HighlightedRequest";
 import { MyBriefs } from "./MyBriefs";
+import { WhatChanged } from "./WhatChanged";
 import { PrintBrief } from "./PrintBrief";
 import { Progress } from "./Progress";
 import { btn, Card, CopyButton, EditableRow, StatusBadge, WarningIcon, type Status } from "./ui";
@@ -283,7 +285,10 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
         onStep: (step) => setPhase((p) => (p.kind === "loading" ? { ...p, step } : p)),
       });
       archiveCurrent();
-      if (base) setWs({ ...replaceAnalysis(base, analysis), sample: null });
+      if (base) {
+        const updated = { ...replaceAnalysis(base, analysis), sample: null };
+        setWs({ ...updated, changes: diffWorkspaces(base, updated, "reply") });
+      }
       else if (same) setWs(reanalysed(same, analysis));
       else {
         setBriefs(allBriefs);
@@ -427,11 +432,11 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
     } else {
       if (ws && !(from?.kind === "brief")) archiveCurrent();
       if (fromVersion) setVersions((list) => list.filter((x) => x.id !== fromVersion));
-      const next =
+      const updated =
         r.added > 0
           ? { ...replaceAnalysis(target, r.analysis), importedAnswerIds: [...target.importedAnswerIds, r.key] }
           : { ...target, importedAnswerIds: [...target.importedAnswerIds, r.key] };
-      setWs(next);
+      setWs(r.added > 0 ? { ...updated, changes: diffWorkspaces(target, updated, "answers") } : updated);
       const parts = [
         r.added === 1 ? "Added 1 answer to Confirmed." : `Added ${r.added} answers to Confirmed.`,
         r.duplicates ? `${r.duplicates} already in the brief.` : "",
@@ -784,6 +789,9 @@ function App({ demoMode, restore }: { demoMode: boolean; restore: boolean }) {
                 <Notice tone="ok" onClose={() => setImportNote(null)}>
                   <span data-testid="import-note">{importNote}</span>
                 </Notice>
+              ) : null}
+              {ws.changes ? (
+                <WhatChanged changes={ws.changes} onClose={() => setWs((w) => (w ? { ...w, changes: null } : w))} />
               ) : null}
               <p
                 role="note"
