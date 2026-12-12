@@ -57,3 +57,4 @@ docs/round2/preview/
 
 # Generated PDFs (reports) are not committed
 *.pdf
+docs/round3/preview/

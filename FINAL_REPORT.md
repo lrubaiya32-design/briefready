@@ -1,38 +1,58 @@
-# Final report: Gemini error fix (6 Dec 2026)
+# Final report: Round 3 (13 Dec 2026)
 
-## What was wrong
-Your key (`AQ.` format) is valid and works with all four Flash models. The error message "The AI service could not be reached" had three causes:
-1. **Gemini was overloaded.** It returned **503 "This model is currently experiencing high demand"**. The app showed one generic message for every error, and never retried or tried another model.
-2. **`gemini-3.8-flash` is very slow right now.** It took 50s to answer "OK", and 48-95s for a whole analysis. `gemini-3.6-flash` took 4s and `gemini-3.5-flash-lite` took 1s.
-3. **The old default model `gemini-2.5-flash` returns 404** ("no longer available to new users"). Anywhere `GEMINI_MODEL` was not set, the app failed.
+Team Starver · Live: https://briefready-jade-delta.vercel.app · Code: https://github.com/lrubaiya32-design/briefready
 
-## What I fixed
-- Default model is now `gemini-3.8-flash` (code, `.env.example`, README).
-- Each Gemini call has a **30-second timeout**.
-- **One automatic retry** after 1.5s on 429 (too many requests) and 503 (overloaded).
-- **Model fallback:** `gemini-3.8-flash` → `gemini-3.6-flash` → `gemini-3.5-flash-lite` on 429, 503, 404, 403 or timeout. A failing model is skipped for 60 seconds.
-- **Clear messages:** "Too many requests right now. Please wait a minute and try again." / "The AI key is not valid. Check GEMINI_API_KEY." / the usual friendly message. Gemini's own error text is shown after it. **The key is never shown or logged.**
-- The real error (status, model, message) is logged with `console.error`, so it appears in Vercel Logs.
-- Vercel time limit (`maxDuration`) is 300s. A deploy with this setting succeeded.
-- The loading text now says requests usually take 10-30 seconds.
-- New tests: 20 unit tests for retry, fallback, timeout and messages (Gemini is mocked, so no real API calls), and 1 e2e test for phone screens.
-- Every choice I made on my own is in `DECISIONS.md` (items 36-45).
+## What was built
+1. **Client answer link.**
+   - The freelancer makes a link from the questions. The client answers on a phone page in their language, with an "I don't know yet" option, and sends a link back.
+   - Opening that link, or pasting it into "Import client answers", adds the answers to Confirmed with the client's words quoted. A new version is saved.
+   - Nothing is stored on a server.
+   - Handled cases: broken or edited links, the same link twice, long links, vague answers, and answers meant for another brief.
+2. **Project types, Hindi and Bengali.**
+   - Five project types, each with its own key decisions. Code detects the type from keywords; a dropdown re-checks instantly.
+   - Hindi, Bengali and Hinglish requests: vague words, an Indic-aware quote check, and questions in the request's language with an English / हिन्दी / বাংলা switch.
+3. **File upload.**
+   - Screenshots (PNG, JPG, WebP), PDF, .txt and .eml. You can drop a file or paste a screenshot.
+   - The user checks the text we read before it is analysed.
+   - Friendly errors for wrong type, empty, too big, password-protected PDF, and unreadable or no text.
+4. **Reliability and usability.**
+   - One request per double click; recovery after a refresh; survives corrupted storage.
+   - Offline and timeout messages, a Try again button, and an elapsed-time counter.
+   - "How it works", new samples, and "Start a new brief".
+5. **Documents:**
+   - README (verified in a fresh clone), TESTING.md, ROADMAP.md, ROUND3_REPORT.md
+   - DECISIONS.md items 46–80
+   - `BriefReady-Round3.pdf` (15 pages, git-ignored; source in `docs/round3/`)
 
 ## Test results
-- `npm run lint`: pass
-- `npx tsc --noEmit`: pass
-- `npm test`: **109 / 109 pass** (9 files)
-- `npm run build`: pass
-- Playwright e2e: **3 / 3 pass**
-- **Localhost**, "Build a modern website quickly", 3 times: **3 × HTTP 200, real AI results** (48s, 12s, 11s). On the first call, 3.8-flash timed out and the app fell back to 3.6-flash.
-- **Live site** (https://briefready-jade-delta.vercel.app), 3 times after the deploy: **3 × HTTP 200, real AI results** (50s, 44s, 12s).
-- No secrets in git: `.env.local` and `scripts/test-gemini.mjs` are git-ignored, and the key is not in any commit.
+| Check | Result |
+| --- | --- |
+| Lint / type-check | clean |
+| Unit tests | 183 passed (14 files) |
+| Build | OK |
+| End-to-end (Playwright, demo mode) | 12 passed; 36/36 over 3 repeats |
+| Real Gemini, local | English, Hindi, Bengali, screenshot, PDF: all correct |
 
-## Plan check
-Everything on the plan list is present: privacy note before pasting, exact-quote check in code, vague words, Missing list, labels with icons and words (not colour alone), side-by-side review with highlights, a brief and checklist built only from confirmed items, prioritised questions with copy, editing, the AI notice, security limits, reply loop with saved versions, readiness, Markdown and PDF export, mobile layout, and a README Disclosure.
+## Live site (after deploy of `599e068`)
+Vercel reported "Deployment has completed". Checked directly:
 
-## What you still need to do
-Nothing is required. Optional:
-1. **If the app feels slow:** in Vercel, open the project → **Settings** → **Environment Variables** → edit `GEMINI_MODEL`. Change it to `gemini-3.6-flash` → **Save** → **Deployments** → **⋯** on the latest one → **Redeploy**. That makes every analysis about 10s.
-2. **To check Gemini yourself:** run `node scripts/test-gemini.mjs` in the project folder. It never prints the key. Add a model name to test another model, for example `node scripts/test-gemini.mjs gemini-3.6-flash`.
-3. **If an error appears again:** read the "Details" text in the red box, or open Vercel → project → **Logs** and look for lines starting with `[gemini]` or `analyse failed`.
+| Check | Result |
+| --- | --- |
+| `/` and `/answer` | 200 |
+| English request | 200 in 10 s, AI mode, correct quotes, English questions |
+| Hindi request | 200 in 12 s, Hindi quotes and questions |
+| Bengali request | 200 in 11 s, Bengali quotes and questions |
+| Screenshot upload (`/api/read-file`) | 200 in 11 s, exact transcription |
+
+The live site works, so no VERCEL_TODO.md was needed. The key was never printed, logged or committed.
+
+## Things to know
+- On this Windows machine, Vitest sometimes fails every suite for a short while after a test file is created ("reading 'config'"). It clears by itself (DECISIONS.md #79). If you see it, run `npm test` again.
+- Gemini `gemini-3.8-flash` is sometimes slow; the app falls back to faster models (one 53 s analysis was seen locally).
+
+## Your remaining steps
+1. Open `BriefReady-Round3.pdf` in the project folder and submit it. It is not in git.
+2. Try the live app once on your phone: make an answer link and open it on the phone.
+3. Optional: check the new screenshots in the README on GitHub.
+
+Earlier work (the Gemini error fix of 6 Dec) is described in DECISIONS.md items 36–45.

@@ -1,23 +1,23 @@
 // Screenshots for the Round 3 README and PDF.
 // Usage: node docs/round3/shots.mjs [baseUrl]   (default http://localhost:3200, a server with the AI key)
 import { chromium } from "@playwright/test";
+import { fileURLToPath } from "node:url";
 
 const BASE = process.argv[2] ?? "http://localhost:3200";
-const OUT = new globalThis.URL("./img/", import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1");
-const FIXTURE = new globalThis.URL("../../tests/fixtures/chat-screenshot.png", import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1");
+const OUT = fileURLToPath(new URL("./img/", import.meta.url));
+const FIXTURE = fileURLToPath(new URL("../../tests/fixtures/chat-screenshot.png", import.meta.url));
 const W = 1280;
 
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: W, height: 860 }, deviceScaleFactor: 2 });
 const page = await ctx.newPage();
 const ready = (p) => p.locator("[data-ready=true]").waitFor();
-const shot = (p, name, loc, pad = 12) =>
-  loc.boundingBox().then((b) =>
-    p.screenshot({ path: OUT + name, fullPage: true, clip: { x: 0, y: Math.max(0, b.y - pad), width: W, height: b.height + pad * 2 } }),
-  );
+const shot = (p, name, loc) => loc.screenshot({ path: OUT + name });
+// Bounding boxes are relative to the viewport; full-page clips are relative to the page.
 const between = async (p, name, a, b, pad = 12) => {
+  const sy = await p.evaluate(() => window.scrollY);
   const x = await a.boundingBox(), y = await b.boundingBox();
-  await p.screenshot({ path: OUT + name, fullPage: true, clip: { x: 0, y: x.y - pad, width: W, height: y.y + y.height - x.y + pad * 2 } });
+  await p.screenshot({ path: OUT + name, fullPage: true, clip: { x: 0, y: x.y + sy - pad, width: W, height: y.y + y.height - x.y + pad * 2 } });
 };
 async function waitReview(p) {
   const t = Date.now();
@@ -35,7 +35,7 @@ await page.screenshot({ path: OUT + "home.png" });
 await page.getByLabel("Upload a file").setInputFiles(FIXTURE);
 const review = page.getByTestId("file-review");
 await review.waitFor({ timeout: 120_000 });
-await shot(page, "upload-review.png", page.getByTestId("drop-zone").locator("..").locator(".."));
+await shot(page, "upload-review.png", page.getByTestId("file-review"));
 await page.getByRole("button", { name: "Use this text and analyse" }).click();
 await waitReview(page);
 await between(page, "review.png", page.getByRole("heading", { name: "Review", level: 2 }), page.getByTestId("group-missing"));
@@ -52,10 +52,10 @@ await phone.goto(qUrl);
 await phone.getByLabel("Your answer to question 1").fill("Before 20 February 2027, for Valentine's week");
 await phone.getByLabel("Your answer to question 2").fill("Customers can see the flowers and send us an order request");
 await phone.getByRole("checkbox", { name: "I don't know yet" }).nth(2).check();
+await phone.evaluate(() => window.scrollTo(0, 0));
 await phone.screenshot({ path: OUT + "answer-phone.png" });
 await phone.getByRole("button", { name: /make my send-back link/ }).click();
-await phone.getByTestId("send-back").scrollIntoViewIfNeeded();
-await phone.screenshot({ path: OUT + "answer-sendback.png" });
+await phone.getByTestId("send-back").screenshot({ path: OUT + "answer-sendback.png" });
 const aUrl = await phone.getByTestId("send-back-link").inputValue();
 
 // 5. Import back
