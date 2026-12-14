@@ -64,6 +64,7 @@
   .shot .cap { position: absolute; left: 10px; bottom: 10px; font-family: var(--mono); font-size: 12px; color: #e6edf3;
     background: rgba(13,17,23,.85); padding: 3px 9px; border-radius: 6px; }
   .link { font-family: var(--mono); font-size: 15.5px; color: var(--blue); word-break: break-all; }
+  a.link { text-decoration: none; }
   .check li { list-style: none; position: relative; padding-left: 4px; }
   .check li::before { content: "✓"; position: absolute; left: -20px; color: var(--green); font-weight: 700; }
   .step { display: flex; gap: 16px; align-items: flex-start; padding: 12px 18px; }
@@ -85,8 +86,8 @@
       <p style="font-size:18px;margin:8px 0 22px">Paste or upload · <span class="g">Confirmed</span> · <span class="a">Unclear</span> · <span class="r">Missing</span> · <span class="bl">Answer link</span> · English, हिन्दी, বাংলা</p>
       <div class="card glow" style="margin-bottom:14px">
         <div class="kicker" style="font-size:13px;margin-bottom:8px">Live</div>
-        <p style="margin-bottom:4px"><span class="m">App&nbsp;&nbsp;</span> <span class="link">https://briefready-jade-delta.vercel.app</span></p>
-        <p><span class="m">Code&nbsp;</span> <span class="link">https://github.com/lrubaiya32-design/briefready</span></p>
+        <p style="margin-bottom:4px"><span class="m">App&nbsp;&nbsp;</span> <a class="link" href="https://briefready-jade-delta.vercel.app">https://briefready-jade-delta.vercel.app</a></p>
+        <p><span class="m">Code&nbsp;</span> <a class="link" href="https://github.com/lrubaiya32-design/briefready">https://github.com/lrubaiya32-design/briefready</a></p>
       </div>
       <div class="grid" style="grid-template-columns:1fr 1fr">
         <div class="card"><div class="kicker" style="font-size:13px">Team name</div><p style="font-size:22px;font-weight:700;color:var(--text)">Starver</p></div>
@@ -380,11 +381,11 @@
     <div class="grid" style="grid-template-columns:1fr 1fr;gap:20px">
       <div class="grid" style="align-content:start;gap:14px">
         <div class="card acc blue"><h4>AI inside the product</h4><p><b>Google Gemini API</b> (default <span class="mono">gemini-3.8-flash</span>, fallbacks <span class="mono">gemini-3.6-flash</span>, <span class="mono">gemini-3.5-flash-lite</span>) reads requests, words the questions and transcribes screenshots and PDFs. Only when a key is set.</p></div>
-        <div class="card acc"><h4>AI used to build it</h4><p>Code, tests and documents were written with <b>Claude</b> (Anthropic) via Claude Code. Team Starver set the goals and product decisions, reviewed and tested the result.</p></div>
+        <div class="card acc"><h4>AI used to build it</h4><p>Built by Team Starver, with AI assistance. Team Starver created the idea and product plan, chose the features and the three Round 3 improvements, directed the build, set up GitHub, Vercel and the Gemini API, tested the app, found and reported problems, and made every product decision. The code, tests and documents were written with <b>Claude</b> (Anthropic) via Claude Code, working from our instructions and reviewed by us.</p></div>
       </div>
       <div class="grid" style="align-content:start;gap:14px">
         <div class="card"><h4>Libraries</h4><p>Next.js · React · @google/genai · Zod · lz-string · TypeScript · Tailwind CSS · ESLint · Vitest · Playwright. Hosted on Vercel.</p></div>
-        <div class="card glow"><h4>Try it</h4><p><span class="link">https://briefready-jade-delta.vercel.app</span></p><p style="margin-top:6px"><span class="link">https://github.com/lrubaiya32-design/briefready</span></p><p class="small" style="margin-top:8px">README · DECISIONS · TESTING · ROADMAP · ROUND3_REPORT in the repository</p></div>
+        <div class="card glow"><h4>Try it</h4><p><a class="link" href="https://briefready-jade-delta.vercel.app">https://briefready-jade-delta.vercel.app</a></p><p style="margin-top:6px"><a class="link" href="https://github.com/lrubaiya32-design/briefready">https://github.com/lrubaiya32-design/briefready</a></p><p class="small" style="margin-top:8px">README · DECISIONS · TESTING · ROADMAP · ROUND3_REPORT in the repository</p></div>
       </div>
     </div>
   </div>

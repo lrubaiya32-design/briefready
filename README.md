@@ -200,7 +200,7 @@ Every design choice is listed in [DECISIONS.md](DECISIONS.md). Plans are in [ROA
 - **Google Gemini API** (default model `gemini-3.8-flash`, with fallbacks `gemini-3.6-flash` and `gemini-3.5-flash-lite`) reads requests, writes the question wording, and transcribes uploaded screenshots and PDFs, when `GEMINI_API_KEY` is set.
 
 **AI coding help**
-- The code and documentation were written with AI coding help: **Claude** (Anthropic), using Claude Code. The team (Team Starver: Rubaiya Laskar and Kunal Kumar) set the goals, reviewed and tested the result.
+- Built by Team Starver, with AI assistance. Team Starver created the idea and product plan, chose the features and the three Round 3 improvements, directed the build, set up GitHub, Vercel and the Gemini API, tested the app, found and reported problems, and made every product decision. The code, tests and documents were written with Claude (Anthropic) via Claude Code, working from our instructions and reviewed by us.
 
 **Libraries**
 - Runtime: [Next.js](https://nextjs.org), [React](https://react.dev), [@google/genai](https://www.npmjs.com/package/@google/genai), [Zod](https://zod.dev), [lz-string](https://github.com/pieroxy/lz-string) (answer-link compression)
